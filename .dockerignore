@@ -1,0 +1,17 @@
+node_modules
+dist
+build
+.git
+.env
+.env.*
+data
+uploads
+private-backups
+release
+.test-production
+docs
+github-pages
+dev-dist
+*.log
+*.db*
+*.zip
