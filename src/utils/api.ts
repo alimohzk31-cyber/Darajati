@@ -46,9 +46,11 @@ let lastKnownServerOnline: boolean =
   typeof navigator !== 'undefined' ? navigator.onLine : true;
 const connectivityListeners = new Set<(online: boolean) => void>();
 const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+const isStaticWithoutBackend = import.meta.env.MODE === 'single' && !API_BASE_URL;
 const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
 
 function apiUrl(path: string): string {
+  if (/^https?:\/\//i.test(path)) return path;
   return `${API_BASE_URL}${path}`;
 }
 
@@ -91,6 +93,7 @@ export function subscribeServerConnectivity(
  * Verifies real reachability to the origin server rather than trusting navigator.onLine alone.
  */
 export async function checkServerReachable(): Promise<boolean> {
+  if (isStaticWithoutBackend) return false;
   if (isFileProtocol) {
     setServerConnectivityState(true);
     return true;
@@ -168,6 +171,9 @@ export class ApiError extends Error {
 }
 
 async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
+  if (isStaticWithoutBackend && (typeof navigator === 'undefined' || navigator.onLine)) {
+    throw new ApiError('هذه النسخة مستضافة على GitHub Pages. عرض البيانات الأصلية يتطلب ربط خادم Darajati الخلفي عبر VITE_API_BASE_URL.');
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     setServerConnectivityState(false);
       throw new ApiError(
@@ -872,6 +878,7 @@ export function deleteAdminSynonym(id: number): Promise<{ ok: boolean }> {
 }
 
 export async function recordPublicVisitOncePerSession(): Promise<void> {
+  if (isStaticWithoutBackend) return;
   try {
     if (typeof navigator !== 'undefined' && !navigator.onLine) return;
     let sid = sessionStorage.getItem(VISIT_SESSION_KEY);
