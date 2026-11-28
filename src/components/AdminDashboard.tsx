@@ -1132,7 +1132,7 @@ export function AdminDashboard({
 
               <div className="w-36 sm:w-56 h-24 sm:h-32 rounded-xl overflow-hidden border border-amber-400/35 shrink-0 shadow-lg">
                 <ProgressiveImage
-                  src="/src/assets/images/cat_motorcycle_1795186795635.jpg"
+                  src={`${import.meta.env.BASE_URL}src/assets/images/cat_motorcycle_1795186795635.jpg`}
                   alt="لوحة إدارة دراجتي"
                   eager
                   containerClassName="w-full h-full"

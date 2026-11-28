@@ -5,9 +5,11 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(({command}) => {
+export default defineConfig(({command, mode}) => {
   const isDevServe = command === 'serve';
-  const isDocsBuild = process.env.npm_lifecycle_event === 'build:single';
+  const isDocsBuild = mode === 'single';
+  const base = isDocsBuild ? '/Darajati/' : '/';
+  const outDir = isDocsBuild ? 'docs' : 'dist';
   const runtimeCaching: any[] = [
     // Never cache admin pages, admin chunks, admin APIs, or live health probes
     {
@@ -117,6 +119,7 @@ export default defineConfig(({command}) => {
   }
 
   return {
+    base,
     plugins: [
       react(),
       tailwindcss(),
@@ -130,7 +133,7 @@ export default defineConfig(({command}) => {
           'pwa-maskable-512x512.png',
         ],
         manifest: {
-          id: '/',
+          id: base,
           name: 'دراجتي — بيع وشراء الدراجات وقطع الغيار في العراق',
           short_name: 'دراجتي',
           description: 'منصة دراجتي لبيع وشراء الدراجات النارية والسكوترات والدراجات الهوائية والكهربائية وقطع الغيار والإكسسوارات في جميع محافظات العراق.',
@@ -139,19 +142,23 @@ export default defineConfig(({command}) => {
           display: 'standalone',
           dir: 'rtl',
           lang: 'ar',
-          start_url: '/',
-          scope: '/',
+          start_url: base,
+          scope: base,
           icons: [
-            { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         workbox: {
+          // Avoid spawning the Workbox minifier worker during the standalone build.
+          mode: isDocsBuild ? 'development' : 'production',
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/AdminDashboard*'],
-          navigateFallback: '/index.html',
-          navigateFallbackDenylist: [/^\/admin/i, /^\/api/i, /^\/uploads/i],
+          navigateFallback: `${base}index.html`,
+          skipWaiting: true,
+          clientsClaim: true,
+          navigateFallbackDenylist: [/^\/admin/i, /^\/api/i, /^\/uploads/i, /^\/Darajati\/(admin|api|uploads)(\/|$)/i],
           cleanupOutdatedCaches: true,
           runtimeCaching,
         },
@@ -166,7 +173,7 @@ export default defineConfig(({command}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
+          const distDir = path.resolve(__dirname, outDir);
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
@@ -183,6 +190,10 @@ export default defineConfig(({command}) => {
               }
             };
             copyDirectory(srcAssets, distAssets);
+            if (isDocsBuild) {
+              fs.writeFileSync(path.join(distDir, '.nojekyll'), '');
+              fs.copyFileSync(path.join(distDir, 'index.html'), path.join(distDir, '404.html'));
+            }
           }
         },
       },

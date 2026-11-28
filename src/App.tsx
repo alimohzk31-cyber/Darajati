@@ -1,3 +1,4 @@
+import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -163,13 +164,13 @@ export default function App() {
 
   // Verify initial /admin route silently without ever disclosing protected UI to unauthorized visitors
   useEffect(() => {
-    if (window.location.pathname === '/admin') {
+    if (appRoute() === '/admin') {
       fetchAdminAuthStatus().then((status) => {
         if (status.authenticated && status.username) {
           setRoute({ type: 'admin' });
         } else {
           clearAdminCsrfToken();
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', appPath('/'));
           setRoute({ type: 'tab', tab: 'home' });
         }
       });
@@ -205,7 +206,7 @@ export default function App() {
     document.addEventListener('visibilitychange', onVisibility);
 
     const onPopState = async () => {
-      const path = window.location.pathname;
+      const path = appRoute();
       const params = new URLSearchParams(window.location.search);
       if (path === '/admin') {
         const status = await fetchAdminAuthStatus();
@@ -213,7 +214,7 @@ export default function App() {
           setRoute({ type: 'admin' });
         } else {
           clearAdminCsrfToken();
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', appPath('/'));
           setRoute({ type: 'tab', tab: 'home' });
         }
         return;
@@ -266,8 +267,8 @@ export default function App() {
 
       if (route.type === 'admin') {
         clearAdminCsrfToken();
-        if (window.location.pathname === '/admin') {
-          window.history.replaceState({}, '', '/');
+        if (appRoute() === '/admin') {
+          window.history.replaceState({}, '', appPath('/'));
         }
         setRoute({ type: 'tab', tab: 'home' });
       }
@@ -401,7 +402,7 @@ export default function App() {
   // Load detail listing when entering listing_detail route
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
     if (pushUrl) {
-      window.history.pushState({}, '', adminPreview ? `/admin?listing=${listingId}` : `/?listing=${listingId}`);
+      window.history.pushState({}, '', appPath(adminPreview ? `/admin?listing=${listingId}` : `/?listing=${listingId}`));
     }
     setReturnToAdmin(adminPreview);
     setRoute({ type: 'listing_detail', listingId });
@@ -450,23 +451,23 @@ export default function App() {
   }, [isOnline, showTransientNotice]);
 
   const navigateHome = () => {
-    if (window.location.pathname !== '/' || window.location.search) {
-      window.history.pushState({}, '', '/');
+    if (appRoute() !== '/' || window.location.search) {
+      window.history.pushState({}, '', appPath('/'));
     }
     setRoute({ type: 'tab', tab: 'home' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navigateCategories = () => {
-    if (window.location.pathname !== '/' || window.location.search) {
-      window.history.pushState({}, '', '/');
+    if (appRoute() !== '/' || window.location.search) {
+      window.history.pushState({}, '', appPath('/'));
     }
     setRoute({ type: 'tab', tab: 'categories' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const navigateAdmin = () => {
-    window.history.pushState({}, '', '/admin');
+    window.history.pushState({}, '', appPath('/admin'));
     setRoute({ type: 'admin' });
     window.scrollTo({ top: 0 });
   };
@@ -546,7 +547,7 @@ export default function App() {
         window.clearTimeout(brandResetTimerRef.current);
         brandResetTimerRef.current = null;
       }
-      if (window.location.pathname !== '/' || window.location.search) {
+      if (appRoute() !== '/' || window.location.search) {
         navigateHome();
       }
       return;
@@ -582,7 +583,7 @@ export default function App() {
         brandClicksRef.current = [];
         brandResetTimerRef.current = null;
       }, 2000);
-      if (window.location.pathname !== '/' || window.location.search) {
+      if (appRoute() !== '/' || window.location.search) {
         navigateHome();
       }
     }
@@ -741,7 +742,7 @@ export default function App() {
           onBack={() => {
             setDetailListing(null);
             if (returnToAdmin) {
-              window.history.pushState({}, '', '/admin');
+              window.history.pushState({}, '', appPath('/admin'));
               setRoute({ type: 'admin' });
               setReturnToAdmin(false);
             } else {
@@ -755,7 +756,7 @@ export default function App() {
           onDeleted={() => {
             setDetailListing(null);
             if (returnToAdmin) {
-              window.history.pushState({}, '', '/admin');
+              window.history.pushState({}, '', appPath('/admin'));
               setRoute({ type: 'admin' });
               setReturnToAdmin(false);
             } else {

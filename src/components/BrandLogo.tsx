@@ -1,3 +1,4 @@
+import { mediaUrl } from '../utils/paths';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Bike, WifiOff } from 'lucide-react';
 import {
@@ -138,7 +139,7 @@ export function ProgressiveImage({
         />
       )}
       <img
-        src={src}
+        src={mediaUrl(src)}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
         decoding="async"

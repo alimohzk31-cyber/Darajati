@@ -12,7 +12,6 @@ private-backups/
 release/
 .test-production/
 dev-dist/
-docs/
 github-pages/
 *.db
 *.db-*
