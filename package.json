@@ -17,7 +17,8 @@
     "backup:legacy": "node scripts/backup.mjs",
     "qa:prepare": "node scripts/prepare-qa.mjs",
     "verify:migration": "node scripts/verify-migration.mjs",
-    "test:offline": "node scripts/test-offline-navigation.mjs"
+    "test:offline": "node scripts/test-offline-navigation.mjs",
+    "test:connectivity": "node scripts/test-connectivity.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

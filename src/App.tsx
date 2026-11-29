@@ -46,6 +46,7 @@ import {
   recordPublicVisitOncePerSession,
   setSavedGovernorate,
   setSavedHideDemo,
+  setServerConnectivityState,
   subscribeServerConnectivity,
   toggleFavoriteLocal,
   verifyAdminPinApi,
@@ -195,7 +196,10 @@ export default function App() {
       checkServerReachable();
     };
     const onOfflineEvent = () => {
-      setIsOnline(false);
+      // Keep React and the shared API state in sync even for a brief disconnect.
+      // Otherwise reconnecting while the API still thinks it is online emits
+      // no state change and leaves the cached-data warning stuck on screen.
+      setServerConnectivityState(false);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {

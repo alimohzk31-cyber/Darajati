@@ -45,6 +45,9 @@ export function clearAdminCsrfToken(): void {
 
 let lastKnownServerOnline: boolean =
   typeof navigator !== 'undefined' ? navigator.onLine : true;
+let successfulResponseVersion = 0;
+let reachabilityCheck: Promise<boolean> | undefined;
+const HEALTH_TIMEOUT_MS = 15000;
 const connectivityListeners = new Set<(online: boolean) => void>();
 const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const isStaticWithoutBackend = import.meta.env.MODE === 'single' && !API_BASE_URL;
@@ -69,6 +72,7 @@ export function getLastKnownServerOnline(): boolean {
 export function setServerConnectivityState(online: boolean): void {
   const effective =
     typeof navigator !== 'undefined' && !navigator.onLine ? false : online;
+  if (effective) successfulResponseVersion++;
   if (lastKnownServerOnline !== effective) {
     lastKnownServerOnline = effective;
     connectivityListeners.forEach((cb) => {
@@ -104,34 +108,32 @@ export async function checkServerReachable(): Promise<boolean> {
     return false;
   }
 
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), 3500);
-  try {
-    const res = await fetch(apiUrl(`/api/health?_t=${Date.now()}`), {
-      method: 'GET',
-      cache: 'no-store',
-      credentials: 'include',
-      headers: {
-        'Cache-Control': 'no-cache',
-        Pragma: 'no-cache',
-      },
-      signal: controller.signal,
-    });
-    if (!res.ok) {
-      setServerConnectivityState(false);
+  // Startup, focus, visibility and writes often check at the same time. Share
+  // one live probe instead of racing several independent timeout results.
+  if (reachabilityCheck) return reachabilityCheck;
+  const versionAtStart = successfulResponseVersion;
+  reachabilityCheck = (async () => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
+    try {
+      const res = await fetch(apiUrl(`/api/health?_t=${Date.now()}`), {
+        method: 'GET', cache: 'no-store', credentials: 'include', signal: controller.signal,
+      });
+      const data = res.ok ? await res.json().catch(() => null) : null;
+      const reachable = Boolean(res.ok && res.headers.get('X-Darajati-Live') === '1' && data?.ok === true);
+      if (reachable) setServerConnectivityState(true);
+      else if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false);
+      return reachable;
+    } catch {
+      // A slow/failed old probe cannot invalidate a newer successful API call.
+      if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false);
       return false;
+    } finally {
+      window.clearTimeout(timeout);
+      reachabilityCheck = undefined;
     }
-    const liveHeader = res.headers.get('X-Darajati-Live');
-    const data = await res.json().catch(() => null);
-    const reachable = Boolean(liveHeader === '1' && data?.ok === true);
-    setServerConnectivityState(reachable);
-    return reachable;
-  } catch {
-    setServerConnectivityState(false);
-    return false;
-  } finally {
-    window.clearTimeout(timeout);
-  }
+  })();
+  return reachabilityCheck;
 }
 
 export interface AddListingDraft {
@@ -194,8 +196,9 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
   }
 
   let res: Response;
+  const versionAtStart = successfulResponseVersion;
   const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), method === 'GET' ? 10000 : 120000);
+  const timeout = window.setTimeout(() => controller.abort(), method === 'GET' ? 30000 : 120000);
   try {
     res = await fetch(apiUrl(url), {
       ...options,
@@ -204,7 +207,9 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
       signal: options.signal || controller.signal,
     });
   } catch {
-    setServerConnectivityState(false);
+    // A failed individual request is not proof the entire server is down.
+    // Confirm reachability; never replay a POST/PATCH/DELETE automatically.
+    if (successfulResponseVersion === versionAtStart) void checkServerReachable();
     throw new ApiError(
       isFileProtocol ? 'افتح التطبيق عبر خادم HTTP. تشغيل index.html مباشرة لا يتيح تحميل البيانات.' : (typeof navigator !== 'undefined' && !navigator.onLine ? 'انقطع اتصال الإنترنت. ستظهر البيانات المحفوظة عند توفرها.' : `تعذر الوصول إلى خادم التطبيق (${API_BASE_URL || 'المسار الحالي'}). تحقق من تشغيل الخادم الخلفي وإعداد VITE_API_BASE_URL.`),
       0,
@@ -217,7 +222,7 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
 
   // Detect proxy / gateway offline responses
   if (res.status >= 500) {
-    setServerConnectivityState(false);
+    if (successfulResponseVersion === versionAtStart) void checkServerReachable();
     throw new ApiError(
       'الخادم الخلفي غير متاح حالياً؛ اتصال الإنترنت موجود لكن تعذر الوصول إلى الخدمة.',
       res.status,
@@ -226,14 +231,18 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
     );
   }
 
-  setServerConnectivityState(true);
-
   let data: any = null;
   try {
     data = await res.json();
   } catch {
     data = null;
   }
+
+  if (data === null || typeof data !== 'object') {
+    if (successfulResponseVersion === versionAtStart) void checkServerReachable();
+    throw new ApiError('تعذر قراءة استجابة خادم التطبيق. حاول مجدداً عند عودة الخدمة.', 502, undefined, true);
+  }
+  setServerConnectivityState(true);
 
   if (!res.ok) {
     if (res.status === 401 && url.startsWith('/api/admin')) {

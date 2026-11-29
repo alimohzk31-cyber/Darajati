@@ -21,7 +21,10 @@ async function stop(){if(server&&server.exitCode===null){const exit=once(server,
 async function request(url,options={},expected=200){const headers={'X-Requested-With':'Darajati-Client',Origin:base,...options.headers};const res=await fetch(base+url,{...options,headers});const text=await res.text();assert.equal(res.status,expected,`${url}: expected ${expected}, got ${res.status}; ${text.slice(0,180)}`);let body;try{body=JSON.parse(text);}catch{body=text;}return {res,body};}
 const cookie=res=>res.headers.getSetCookie().map(s=>s.split(';')[0]).join('; ');
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:true,ca:fs.readFileSync('supabase-root.crt','utf8')},max:1});
-const originalCounts=async()=>Object.fromEntries(await Promise.all(Object.keys(JSON.parse(fs.readFileSync(path.join(backup,'manifest.json'),'utf8')).counts).map(async name=>[name,Number((await pool.query(`SELECT count(*) n FROM public."${name}"`)).rows[0].n)])));
+// The public deployment can receive real visits/admin logins during QA. Compare
+// content tables; operational counters and sessions are expected to change.
+const operationalTables=new Set(['site_visits','admin_sessions','admin_audit_logs','admin_auth_rate_limits']);
+const originalCounts=async()=>Object.fromEntries(await Promise.all(Object.keys(JSON.parse(fs.readFileSync(path.join(backup,'manifest.json'),'utf8')).counts).filter(name=>!operationalTables.has(name)).map(async name=>[name,Number((await pool.query(`SELECT count(*) n FROM public."${name}"`)).rows[0].n)])));
 const before=await originalCounts();
 try{
  await start();
@@ -104,7 +107,7 @@ try{
  pass('Reconciliation: a rejected/withdrawn record is removed from the public offline snapshot after reconnect');
  await request(`/api/admin/listings/${id}`,{method:'DELETE',headers:adminHeaders});await request(`/api/listings/${id}`,{},404);pass('CRUD: create, edit, moderate and delete succeed in isolated QA data only');
  const raw=await fetch(process.env.SUPABASE_URL+'/storage/v1/object/public/'+process.env.SUPABASE_MEDIA_BUCKET+'/src/assets/images/cat_motorcycle_1795186795635.jpg');assert.ok(!raw.ok);pass('Private Storage bucket: unauthenticated direct public-object access is denied');
- assert.deepEqual(await originalCounts(),before);pass('Original production table counts unchanged by isolated CRUD/browser tests');
+ assert.deepEqual(await originalCounts(),before);pass('Original production content table counts unchanged by isolated CRUD/browser tests');
  assert.deepEqual(report.browserErrors,[]);pass('Browser: no uncaught JavaScript errors');
  report.success=true;
 }catch(error){report.success=false;report.error=error.message;console.error('FAIL:',error.message);process.exitCode=1;}

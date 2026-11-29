@@ -37,4 +37,12 @@ This repair does not create a Railway service or authorize a paid plan. Use only
 
 Local detailed results are in `.test-production/railway-production-smoke.json`, `.test-production/railway-docker-ci.json`, and `.test-production/integrated/{results,offline-navigation,final-cold,migration-verification}.json`. These private test outputs are not committed. One initial browser run timed out waiting for networkidle after reload; the test now waits for DOM loading and explicitly checks the reconciled IndexedDB snapshot, and the rerun passed.
 
-No Railway deployment or public Railway URL was verified in this repair. Configure its branch as supabase-offline and import the private variables above before redeploying the latest commit.
+The existing public service is https://darajati-production.up.railway.app in project responsible-fulfillment, service Darajati. Its source branch is supabase-offline. Keep APP_URL aligned with that domain and PORT aligned with its 8080 target port.
+
+## Connectivity recovery repair
+
+The connectivity regression test reproduced a false Offline warning with a healthy health response delayed by 5.5 seconds. Health probes previously timed out after 3.5 seconds and overlapping results could overwrite newer successful requests. A brief browser disconnect also updated React without updating the shared API state, so reconnecting could leave the warning stuck.
+
+The client now shares in-flight health probes, uses a 15-second health deadline and 30-second read deadline, ignores older probe failures after newer API success, validates JSON responses, and confirms individual request failures with a real uncached health check. Browser Offline events update the shared state. Writes are never automatically replayed. Real health failures still switch to read-only cached browsing, and successful recovery refreshes data and removes the warning.
+
+API responses explicitly prohibit HTTP caching; the service worker continues to use network-only API requests and IndexedDB retains public browsing snapshots. CORS exposes the live-health marker only to allowed origins. `npm run test:connectivity` tests delayed health/data responses, concurrent probes, stale failures, real 503 outages and rapid reconnects in a fresh browser. Set TEST_BASE_URL to run the same tests against a deployment.
