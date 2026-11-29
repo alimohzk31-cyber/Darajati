@@ -18,3 +18,5 @@ dev-dist
 *.log
 *.db*
 *.zip
+render.env
+railway.env

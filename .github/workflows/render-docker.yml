@@ -1,4 +1,4 @@
-name: Verify Render Docker image
+name: Verify production Docker image
 
 on:
   push:
@@ -20,7 +20,7 @@ jobs:
           git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
           git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
           git checkout --detach FETCH_HEAD
-      - name: Build the Render production image
+      - name: Build the production image for Render and Railway
         run: docker build --progress=plain --tag darajati-render-check .
       - name: Verify non-root runtime and production artifacts
         shell: bash
@@ -31,7 +31,7 @@ jobs:
             const fs = require("node:fs");
             for (const file of ["build/server.mjs", "dist/index.html", "dist/sw.js", "dist/manifest.webmanifest", "supabase-root.crt"])
               if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
-            for (const file of [".env", "private-backups", "data", "uploads", ".git", "supabase/.temp"])
+            for (const file of [".env", "render.env", "railway.env", "private-backups", "data", "uploads", ".git", "supabase/.temp"])
               if (fs.existsSync(file)) throw new Error(`Private artifact included: ${file}`);
             require("pg"); require("@supabase/supabase-js");
             try { require.resolve("better-sqlite3"); throw new Error("SQLite remains in runtime image"); }

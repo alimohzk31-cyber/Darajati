@@ -97,7 +97,9 @@ try{
  pass('Reconnect: automatically refreshed from PostgreSQL without restarting or manually reloading the app');
  // Change moderation only in the isolated schema, and confirm that stale cached data is withdrawn online.
  await request(`/api/admin/listings/${id}`,{method:'PATCH',headers:adminHeaders,body:JSON.stringify({status:'rejected'})});
- await page.reload({waitUntil:'networkidle',timeout:90000});
+ // Background health/sync requests can keep the network busy. The snapshot
+ // assertion below is the completion condition for this reconciliation test.
+ await page.reload({waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForFunction(async id=>{const db=await new Promise(resolve=>{const r=indexedDB.open('darajati-public-v2');r.onsuccess=()=>resolve(r.result);});return await new Promise(resolve=>{const r=db.transaction('snapshots').objectStore('snapshots').get('public');r.onsuccess=()=>resolve(!r.result?.listings.some(i=>i.id===id));});},id);
  pass('Reconciliation: a rejected/withdrawn record is removed from the public offline snapshot after reconnect');
  await request(`/api/admin/listings/${id}`,{method:'DELETE',headers:adminHeaders});await request(`/api/listings/${id}`,{},404);pass('CRUD: create, edit, moderate and delete succeed in isolated QA data only');

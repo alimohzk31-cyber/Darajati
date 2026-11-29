@@ -21,3 +21,5 @@ github-pages/
 *.pem
 *.key
 *.zip
+render.env
+railway.env
