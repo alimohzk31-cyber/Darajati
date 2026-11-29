@@ -2,16 +2,16 @@ import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import Database from 'better-sqlite3';
+import {DatabaseSync} from 'node:sqlite';
 import pg from 'pg';
 pg.types.setTypeParser(20,Number);
 const backup=path.resolve('private-backups/before-supabase-2026-11-29');
-const source=new Database(path.join(backup,'darajati.db'),{readonly:true,fileMustExist:true});
+const source=new DatabaseSync(path.join(backup,'darajati.db'),{readOnly:true});
 const pool=new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:true,ca:fs.readFileSync('supabase-root.crt','utf8')},max:1});
 const verified={};
 try{
  for(const {name}of source.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all()){
-  const cols=source.pragma(`table_info(${name})`).map(c=>c.name);
+  const cols=source.prepare(`PRAGMA table_info("${name}")`).all().map(c=>c.name);
   const original=source.prepare(`SELECT * FROM "${name}"`).all();
   const remote=(await pool.query(`SELECT ${cols.map(c=>`"${c}"`).join(',')} FROM public."${name}"`)).rows;
   const digest=rows=>crypto.createHash('sha256').update(JSON.stringify(rows.map(row=>Object.fromEntries(cols.map(c=>[c,row[c]]))).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))))).digest('hex');

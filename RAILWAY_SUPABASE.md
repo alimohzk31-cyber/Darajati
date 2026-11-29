@@ -25,3 +25,16 @@ Import the local ignored `railway.env` into Railway Variables privately. It cont
 Railway supplies PORT; the server listens on it. Generate the public domain and set APP_URL before testing admin requests. Keep VITE_API_BASE_URL and CORS_ORIGINS unset for same-origin hosting. Do not set DATABASE_SCHEMA, ADMIN_PIN, DATABASE_PATH, or UPLOADS_DIR: existing production data and admin credentials remain authoritative. Do not run a migration or import over existing Supabase data. No volume or new database is needed.
 
 This repair does not create a Railway service or authorize a paid plan. Use only the account's available free allocation; no plan upgrade is required by these source changes.
+
+## Verification on 2026-11-29
+
+- Clean `npm ci --include=dev` succeeded under Node 22.23.5, with no force or legacy-peer-deps. `npm ls vite esbuild @vitejs/plugin-react` found the compatible versions above without invalid peers.
+- TypeScript checking and the production client/server/PWA build passed. Existing bundle-size and future Vite/PWA configuration deprecation warnings do not prevent the build.
+- A real NODE_ENV=production process passed Supabase health, public routes, PWA artifacts, and unauthenticated admin rejection.
+- Isolated Supabase QA passed image upload/privacy, valid WebM upload, admin login/moderation/CSRF, CRUD, server restart persistence, browser Online/Offline, cold offline startup, automatic reconnection, withdrawn-record reconciliation, backend outage/recovery, bounded media caching and no uncaught browser errors. Production table counts remained unchanged.
+- Read-only comparison with the original SQLite backup confirmed every original column in all 14 tables. The verifier now uses Node 22's built-in SQLite reader instead of requiring the optional native better-sqlite3 build on Windows. Production runtime remains PostgreSQL-only.
+- Docker is unavailable locally. The production Docker build and runtime artifact/non-root/private-file checks passed on GitHub Actions: https://github.com/alimohzk31-cyber/Darajati/actions/runs/46255996916 (configuration commit 0229340).
+
+Local detailed results are in `.test-production/railway-production-smoke.json`, `.test-production/railway-docker-ci.json`, and `.test-production/integrated/{results,offline-navigation,final-cold,migration-verification}.json`. These private test outputs are not committed. One initial browser run timed out waiting for networkidle after reload; the test now waits for DOM loading and explicitly checks the reconciled IndexedDB snapshot, and the rerun passed.
+
+No Railway deployment or public Railway URL was verified in this repair. Configure its branch as supabase-offline and import the private variables above before redeploying the latest commit.
