@@ -1,0 +1,28 @@
+// Public browsing snapshots only. There is deliberately no mutation/outbox store.
+const DB_NAME='darajati-public-v2';
+const STORE='snapshots';
+let opened:Promise<IDBDatabase>|undefined;
+function database(){return opened??=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('Offline storage unavailable')),3000);const request=indexedDB.open(DB_NAME,1);request.onupgradeneeded=()=>request.result.createObjectStore(STORE);request.onsuccess=()=>{clearTimeout(timer);request.result.onversionchange=()=>request.result.close();resolve(request.result);};request.onerror=()=>{clearTimeout(timer);reject(request.error);};request.onblocked=()=>{clearTimeout(timer);reject(new Error('Offline storage blocked'));};});}
+export async function readSnapshot():Promise<unknown>{try{const db=await database();return await new Promise((resolve,reject)=>{const request=db.transaction(STORE).objectStore(STORE).get('public');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}catch{return null;}}
+export async function persistSnapshot(snapshot:unknown){const db=await database();await new Promise<void>((resolve,reject)=>{const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).put(snapshot,'public');tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});}
+
+const MEDIA_CACHE='darajati-public-media-v2';
+const MAX_BYTES=60*1024*1024;
+const MAX_IMAGES=100;
+let mediaQueue=Promise.resolve();
+export function cachePublicImages(urls:string[]){
+ mediaQueue=mediaQueue.then(async()=>{
+  if(!navigator.onLine||!('caches'in window))return;
+  const cache=await caches.open(MEDIA_CACHE);
+  for(const value of [...new Set(urls)].slice(0,MAX_IMAGES)){
+   const url=new URL(value,location.origin);
+   if(url.origin!==location.origin||!/\/(uploads\/images|src\/assets\/images|assets)\//.test(url.pathname))continue;
+   if(await cache.match(url.href))continue;
+   try{const response=await fetch(url.href,{credentials:'include'});if(!response.ok||response.headers.get('X-Darajati-Media-Scope')!=='public')continue;const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>5*1024*1024)continue;await cache.put(url.href,response);}catch{/* Offline: retain the last complete cache. */}
+  }
+  let total=0;const requests=await cache.keys();
+  for(let i=requests.length-1;i>=0;i--){const response=await cache.match(requests[i]);const size=response? (await response.clone().arrayBuffer()).byteLength:0;total+=size;if(total>MAX_BYTES||requests.length-i>MAX_IMAGES)await cache.delete(requests[i]);}
+ }).catch(()=>{});
+ return mediaQueue;
+}
+export async function removeCachedImages(urls:string[]){if(!('caches'in window))return;const cache=await caches.open(MEDIA_CACHE);await Promise.all(urls.map(url=>cache.delete(new URL(url,location.origin).href)));}

@@ -1,3 +1,4 @@
+import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -68,6 +69,8 @@ type RouteMode =
   | { type: 'admin' };
 
 export default function App() {
+ const [lastSaved,setLastSaved]=useState(lastOfflineUpdate);
+ useEffect(()=>{const update=()=>setLastSaved(lastOfflineUpdate());window.addEventListener('darajati-cache-updated',update);return()=>window.removeEventListener('darajati-cache-updated',update);},[]);
   const [route, setRoute] = useState<RouteMode>(() => {
     const params = new URLSearchParams(window.location.search);
     const listingParam = params.get('listing');
@@ -88,10 +91,10 @@ export default function App() {
   const offlineNoticeTimerRef = useRef<number | null>(null);
 
   // Core data
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [sliders, setSliders] = useState<SliderItem[]>([]);
-  const [listings, setListings] = useState<Listing[]>([]);
-  const [loadingListings, setLoadingListings] = useState(true);
+  const [categories, setCategories] = useState<Category[]>(() => loadPublicOfflineCache()?.categories || []);
+  const [sliders, setSliders] = useState<SliderItem[]>(() => loadPublicOfflineCache()?.sliders || []);
+  const [listings, setListings] = useState<Listing[]>(() => loadPublicOfflineCache()?.listings || []);
+  const [loadingListings, setLoadingListings] = useState(() => !hasSavedOfflineBrowseData());
   const [listingsError, setListingsError] = useState<string | null>(null);
   const [initialBootError, setInitialBootError] = useState<string | null>(null);
 
@@ -356,7 +359,7 @@ export default function App() {
 
   const loadListings = useCallback(async () => {
     if (route.type === 'admin' || route.type === 'listing_detail') return;
-    setLoadingListings(true);
+    setLoadingListings(!hasSavedOfflineBrowseData());
     setListingsError(null);
     try {
       const res = await fetchSmartSearch({
@@ -398,6 +401,7 @@ export default function App() {
   useEffect(() => {
     loadListings();
   }, [loadListings]);
+  useEffect(()=>{if(!isOnline)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'){void loadBootData();void loadListings();}},60000);return()=>window.clearInterval(timer);},[isOnline,loadBootData,loadListings]);
 
   // Load detail listing when entering listing_detail route
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
@@ -718,9 +722,10 @@ export default function App() {
         {!isOnline && (
           <div
             role="status"
-            className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex items-center justify-center gap-2"
+            className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
           >
             <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
             <span>{typeof navigator !== 'undefined' && !navigator.onLine ? 'اتصال الإنترنت منقطع — تعرض بيانات محفوظة' : 'خادم التطبيق غير متاح — تعرض بيانات محفوظة'}</span>
             <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
           </div>
@@ -799,9 +804,10 @@ export default function App() {
       {!isOnline && (
         <div
           role="status"
-          className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex items-center justify-center gap-2"
+          className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
         >
           <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+          {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
           <span>{typeof navigator !== 'undefined' && !navigator.onLine ? 'اتصال الإنترنت منقطع — تعرض بيانات محفوظة' : 'خادم التطبيق غير متاح — تعرض بيانات محفوظة'}</span>
           <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
         </div>

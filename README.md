@@ -1,3 +1,5 @@
+> Current runtime: Supabase PostgreSQL + private Storage, with IndexedDB/PWA offline browsing. See IMPLEMENTATION_REPORT.md and RENDER_FREE.md. SQLite is migration-only; do not use the historical deployment instructions below for this release.
+
 <div align="center">
 <img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
 </div>

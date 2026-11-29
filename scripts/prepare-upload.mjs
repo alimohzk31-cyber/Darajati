@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 const target = path.resolve('release', `github-upload-${Date.now()}`);
-const included = ['src', 'server', 'scripts', 'public', 'supabase', 'package.json', 'package-lock.json', 'index.html', 'tsconfig.json', 'vite.config.ts', 'metadata.json', '.gitignore', '.dockerignore', '.env.example', 'Dockerfile', 'railway.json', 'README.md', 'RAILWAY_DEPLOY.md', 'PRODUCTION_CHECKS.md'];
+const included = ['src', 'server', 'scripts', 'public', 'supabase', 'package.json', 'package-lock.json', 'index.html', 'tsconfig.json', 'vite.config.ts', 'metadata.json', '.gitignore', '.dockerignore', '.env.example', 'Dockerfile', 'render.yaml', 'supabase-root.crt', 'capacitor.config.ts', 'README.md', 'RENDER_FREE.md', 'IMPLEMENTATION_REPORT.md', 'PRODUCTION_CHECKS.md'];
 function copy(source, destination) {
   if (fs.statSync(source).isDirectory()) {
     fs.mkdirSync(destination, { recursive: true });
-    for (const name of fs.readdirSync(source)) copy(path.join(source, name), path.join(destination, name));
+    for (const name of fs.readdirSync(source)) {
+      if(['.temp','.branches'].includes(name)||(name.startsWith('.env')&&name!=='.env.example'))continue;
+      copy(path.join(source, name), path.join(destination, name));
+    }
   } else fs.copyFileSync(source, destination, fs.constants.COPYFILE_EXCL);
 }
 fs.mkdirSync(target, { recursive: true });

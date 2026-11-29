@@ -1,3 +1,4 @@
+import {reconcilePublicIds} from './offlineStore';
 import {
   AdminAuditLog,
   AdminNotification,
@@ -117,16 +118,16 @@ export async function checkServerReachable(): Promise<boolean> {
       signal: controller.signal,
     });
     if (!res.ok) {
-      setServerConnectivityState(true);
+      setServerConnectivityState(false);
       return false;
     }
     const liveHeader = res.headers.get('X-Darajati-Live');
     const data = await res.json().catch(() => null);
     const reachable = Boolean(liveHeader === '1' && data?.ok === true);
-    setServerConnectivityState(true);
+    setServerConnectivityState(reachable);
     return reachable;
   } catch {
-    setServerConnectivityState(typeof navigator !== 'undefined' && !navigator.onLine ? false : true);
+    setServerConnectivityState(false);
     return false;
   } finally {
     window.clearTimeout(timeout);
@@ -185,6 +186,7 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
   }
 
   const method = String(options.method || 'GET').toUpperCase();
+  if(method!=='GET' && !(await checkServerReachable()))throw new ApiError('هذه العملية تحتاج اتصالاً بالخادم. لم يتم إرسالها أو جدولتها.',0,undefined,true);
   const headers = new Headers(options.headers || {});
   headers.set('X-Requested-With', 'Darajati-Client');
   if (adminCsrfToken && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
@@ -192,29 +194,35 @@ async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T
   }
 
   let res: Response;
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), method === 'GET' ? 10000 : 120000);
   try {
     res = await fetch(apiUrl(url), {
       ...options,
       headers,
       credentials: 'include',
+      signal: options.signal || controller.signal,
     });
   } catch {
-    setServerConnectivityState(typeof navigator !== 'undefined' && !navigator.onLine ? false : true);
+    setServerConnectivityState(false);
     throw new ApiError(
       isFileProtocol ? 'افتح التطبيق عبر خادم HTTP. تشغيل index.html مباشرة لا يتيح تحميل البيانات.' : (typeof navigator !== 'undefined' && !navigator.onLine ? 'انقطع اتصال الإنترنت. ستظهر البيانات المحفوظة عند توفرها.' : `تعذر الوصول إلى خادم التطبيق (${API_BASE_URL || 'المسار الحالي'}). تحقق من تشغيل الخادم الخلفي وإعداد VITE_API_BASE_URL.`),
       0,
       undefined,
-      typeof navigator !== 'undefined' && !navigator.onLine
+      true
     );
+  } finally {
+    window.clearTimeout(timeout);
   }
 
   // Detect proxy / gateway offline responses
-  if (res.status === 502 || res.status === 504) {
-    setServerConnectivityState(true);
+  if (res.status >= 500) {
+    setServerConnectivityState(false);
     throw new ApiError(
       'الخادم الخلفي غير متاح حالياً؛ اتصال الإنترنت موجود لكن تعذر الوصول إلى الخدمة.',
       res.status,
-      undefined
+      undefined,
+      true
     );
   }
 
@@ -405,9 +413,11 @@ export async function fetchSmartSearch(
 
   try {
     const res = await requestJson<SmartSearchResponse>(
-    apiUrl(`/api/search${qs ? `?${qs}` : ''}`)
+    `/api/search${qs ? `?${qs}` : ''}`
     );
     savePublicListingsOffline(res.items, isUnfilteredHome);
+    const cached=loadPublicOfflineCache();
+    if(cached?.listings.length){try{const status=await requestJson<{ids:number[]}>(`/api/offline/status?ids=${cached.listings.map(i=>i.id).join(',')}`);reconcilePublicIds(status.ids);}catch{/* Retain snapshots during a transient outage. */}}
     return res;
   } catch (err) {
     if (err instanceof ApiError && err.isOffline) {

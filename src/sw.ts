@@ -1,0 +1,40 @@
+/// <reference lib="webworker" />
+import {clientsClaim} from 'workbox-core';
+import {cleanupOutdatedCaches,createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
+import {NavigationRoute,registerRoute} from 'workbox-routing';
+import {CacheFirst,NetworkOnly} from 'workbox-strategies';
+import {ExpirationPlugin} from 'workbox-expiration';
+declare let self:ServiceWorkerGlobalScope & {__WB_MANIFEST:Array<{url:string;revision:string|null}>};
+const base=import.meta.env.BASE_URL;
+const cacheName='darajati-public-media-v2';
+const maxBytes=60*1024*1024,maxEntries=100,maxImageBytes=5*1024*1024;
+let writes=Promise.resolve();
+self.skipWaiting();clientsClaim();cleanupOutdatedCaches();
+self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-public-images','darajati-static-images','darajati-dev-shell'].map(name=>caches.delete(name))));});
+precacheAndRoute(self.__WB_MANIFEST);
+registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
+registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
+registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/\/(uploads\/images|src\/assets\/images)\//.test(url.pathname),async({request})=>{
+ const cache=await caches.open(cacheName);
+ try{
+  const response=await fetch(request);
+  if(!response.ok){if(response.status>=500)return(await cache.match(request))||response;if(response.status===403||response.status===404)await cache.delete(request);return response;}
+  if(response.headers.get('X-Darajati-Media-Scope')==='public'){
+   const bytes=await response.clone().arrayBuffer();
+   if(bytes.byteLength<=maxImageBytes){
+    const copy=response.clone();
+    writes=writes.then(async()=>{
+     await cache.put(request,copy);let total=0;const keys=await cache.keys();
+     for(let i=keys.length-1;i>=0;i--){const item=await cache.match(keys[i]);const size=item?Number(item.headers.get('Content-Length'))||(await item.arrayBuffer()).byteLength:0;total+=size;if(total>maxBytes||keys.length-i>maxEntries)await cache.delete(keys[i]);}
+    }).catch(()=>{});
+    await writes;
+   }
+  }
+  return response;
+ }catch{
+  const cached=await cache.match(request);return cached||new Response('',{status:503,statusText:'Image not saved for offline browsing'});
+ }
+});
+registerRoute(({url})=>['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname),new CacheFirst({cacheName:'darajati-fonts-v2',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400})]}));
+self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();if(event.data?.type==='VERSION')event.ports[0]?.postMessage({version:'darajati-bounded-v3'});});
+// No POST/PATCH/DELETE route, background sync, retry queue, admin cache, or video cache exists.

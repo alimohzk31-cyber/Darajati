@@ -62,6 +62,7 @@ export interface Listing {
   is_demo: boolean;
   created_at: string;
   updated_at: string;
+  published_at?: string | null;
   matchTier?: 'exact' | 'synonym' | 'fuzzy';
 }
 

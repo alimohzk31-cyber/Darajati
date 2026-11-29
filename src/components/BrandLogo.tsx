@@ -103,7 +103,11 @@ export function ProgressiveImage({
   useLayoutEffect(() => {
     setErrored(false);
     setLoaded(false);
-  }, [src, online]);
+  }, [src]);
+
+  useEffect(() => {
+    if (online) setErrored(false);
+  }, [online]);
 
   if (!src || errored) {
     const offlineMissing = Boolean(src) && errored && !online;

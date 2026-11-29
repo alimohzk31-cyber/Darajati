@@ -13,9 +13,11 @@ metadata.json
 .dockerignore
 .env.example
 Dockerfile
-railway.json
+render.yaml
+supabase-root.crt
+capacitor.config.ts
 README.md
-RAILWAY_DEPLOY.md
+RENDER_FREE.md
+IMPLEMENTATION_REPORT.md
 PRODUCTION_CHECKS.md
 server.ts
-UPLOAD_FILES.txt

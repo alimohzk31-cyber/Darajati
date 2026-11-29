@@ -10,114 +10,6 @@ export default defineConfig(({command, mode}) => {
   const isDocsBuild = mode === 'single';
   const base = isDocsBuild ? '/Darajati/' : '/';
   const outDir = isDocsBuild ? 'docs' : 'dist';
-  const runtimeCaching: any[] = [
-    // Never cache admin pages, admin chunks, admin APIs, or live health probes
-    {
-      urlPattern: /\/(admin|api\/admin)(\/|$)/i,
-      handler: 'NetworkOnly',
-    },
-    {
-      urlPattern: /AdminDashboard/i,
-      handler: 'NetworkOnly',
-    },
-    {
-      urlPattern: /\/api\/health$/i,
-      handler: 'NetworkOnly',
-    },
-    // Structured public API data is managed safely in memory/offlineStore (approved/sold only)
-    {
-      urlPattern: /\/api\//i,
-      handler: 'NetworkOnly',
-    },
-    // Publicly published uploaded images ONLY (server marks pending/rejected with X-Darajati-Media-Scope: private)
-    {
-      urlPattern: /^\/uploads\/images\//i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'darajati-public-images',
-        expiration: {
-          maxEntries: 250,
-          maxAgeSeconds: 60 * 60 * 24 * 30,
-        },
-        cacheableResponse: {
-          statuses: [200],
-          headers: {
-            'X-Darajati-Media-Scope': 'public',
-          },
-        },
-      },
-    },
-    // Bundled/local bike & category images
-    {
-      urlPattern: /^\/(src\/assets\/images|assets)\//i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'darajati-static-images',
-        expiration: {
-          maxEntries: 150,
-          maxAgeSeconds: 60 * 60 * 24 * 30,
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-    // Google Fonts for Cairo offline rendering
-    {
-      urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'google-fonts-cache',
-        expiration: {
-          maxEntries: 10,
-          maxAgeSeconds: 60 * 60 * 24 * 365,
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-    {
-      urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-      handler: 'CacheFirst',
-      options: {
-        cacheName: 'gstatic-fonts-cache',
-        expiration: {
-          maxEntries: 10,
-          maxAgeSeconds: 60 * 60 * 24 * 365,
-        },
-        cacheableResponse: {
-          statuses: [0, 200],
-        },
-      },
-    },
-  ];
-
-  // In dev server mode, cache public storefront shell & non-admin modules so offline reload works
-  if (isDevServe) {
-    runtimeCaching.push({
-      urlPattern: ({url}: {url: URL}) => {
-        if (url.pathname.startsWith('/admin') || url.pathname.startsWith('/api')) return false;
-        if (url.pathname.includes('AdminDashboard')) return false;
-        return (
-          url.pathname === '/' ||
-          url.pathname.startsWith('/src/') ||
-          url.pathname.startsWith('/@vite/') ||
-          url.pathname.startsWith('/@react-refresh') ||
-          url.pathname.startsWith('/node_modules/')
-        );
-      },
-      handler: 'NetworkFirst',
-      options: {
-        cacheName: 'darajati-dev-shell',
-        networkTimeoutSeconds: 3,
-        cacheableResponse: {
-          statuses: [200],
-        },
-      },
-    });
-  }
-
   return {
     base,
     plugins: [
@@ -125,6 +17,7 @@ export default defineConfig(({command, mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        strategies:'injectManifest',srcDir:'src',filename:'sw.ts',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -150,19 +43,8 @@ export default defineConfig(({command, mode}) => {
             { src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        workbox: {
-          // Avoid spawning the Workbox minifier worker during the standalone build.
-          mode: isDocsBuild ? 'development' : 'production',
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/AdminDashboard*'],
-          navigateFallback: `${base}index.html`,
-          skipWaiting: true,
-          clientsClaim: true,
-          navigateFallbackDenylist: [/^\/admin/i, /^\/api/i, /^\/uploads/i, /^\/Darajati\/(admin|api|uploads)(\/|$)/i],
-          cleanupOutdatedCaches: true,
-          runtimeCaching,
-        },
-        devOptions: { enabled: true, type: 'module', navigateFallback: '/index.html', navigateFallbackAllowlist: [/^\/$/] },
+        injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,svg,woff,woff2}'],globIgnores:['**/AdminDashboard*']},
+        devOptions:{enabled:false},
       }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." still resolve in production builds. Do not remove.
@@ -211,6 +93,7 @@ export default defineConfig(({command, mode}) => {
       watch: process.env.DISABLE_HMR === 'true' ? null : {},
     },
     build: {
+      target: 'es2022',
       ...(isDocsBuild ? { outDir: 'docs', emptyOutDir: true } : {}),
     },
   };

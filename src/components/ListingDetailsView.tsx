@@ -1,3 +1,4 @@
+import {mediaUrl} from '../utils/paths';
 import { appPath } from '../utils/paths';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -436,7 +437,7 @@ export function ListingDetailsView({
                         className="w-full h-full cursor-zoom-in block"
                       >
                         <ProgressiveImage
-                          src={media.url}
+                          src={mediaUrl(media.url)}
                           alt={`${listing.title} - صورة ${idx + 1}`}
                           eager={idx === 0}
                           containerClassName="w-full h-full"
@@ -450,7 +451,7 @@ export function ListingDetailsView({
                       </div>
                     ) : (
                       <video
-                        src={media.url}
+                        src={mediaUrl(media.url)}
                         controls
                         onError={() => setVideoErrored(true)}
                         className="w-full h-full object-contain bg-black"
@@ -518,7 +519,7 @@ export function ListingDetailsView({
                   >
                     {media.type === 'image' ? (
                       <ProgressiveImage
-                        src={media.url}
+                        src={mediaUrl(media.url)}
                         alt=""
                         containerClassName="w-full h-full"
                       />
@@ -1021,7 +1022,7 @@ export function ListingDetailsView({
             onClick={() => setZoomed((z) => !z)}
           >
             <img
-              src={mediaItems[activeMediaIdx].url}
+              src={mediaUrl(mediaItems[activeMediaIdx].url)}
               alt={listing.title}
               className={`transition-transform duration-200 select-none ${
                 zoomed

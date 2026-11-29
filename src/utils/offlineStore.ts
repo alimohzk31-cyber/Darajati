@@ -1,3 +1,5 @@
+import {readSnapshot,persistSnapshot,cachePublicImages,removeCachedImages} from './offlineDb';
+import {mediaUrl} from './paths';
 import {
   Category,
   IRAQI_GOVERNORATES,
@@ -10,6 +12,16 @@ import {
 
 const PUBLIC_OFFLINE_CACHE_KEY = 'darajati_public_cache_v1';
 const MAX_CACHED_LISTINGS = 150;
+let memoryCache:PublicOfflineCache|null=null;
+let writeQueue=Promise.resolve();
+export async function initializeOfflineStore(){
+ const saved=await readSnapshot();
+ try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)await persistSnapshot(memoryCache);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);}catch{memoryCache=null;}
+}
+export function lastOfflineUpdate(){return memoryCache?.savedAt||0;}
+export async function flushOfflineWrites(){await writeQueue;}
+export function reconcilePublicIds(ids:number[]){const current=loadPublicOfflineCache();if(!current)return;const allowed=new Set(ids);const removed=current.listings.filter(i=>!allowed.has(i.id));void removeCachedImages(removed.flatMap(i=>i.images.map(img=>mediaUrl(img.url))));writePublicOfflineCache({...current,listings:current.listings.filter(i=>allowed.has(i.id)),detailIds:current.detailIds.filter(id=>allowed.has(id))});}
+
 
 export interface PublicOfflineCache {
   categories: Category[];
@@ -57,20 +69,19 @@ function sanitizePublicListing(item: Listing): Listing | null {
     phone: String(item.phone || ''),
     description: String(item.description || ''),
     keywords: String(item.keywords || ''),
-    images: Array.isArray(item.images) ? item.images : [],
+    images: Array.isArray(item.images) ? item.images.slice(0,5).map(i=>({url:String(i.url),isCover:Boolean(i.isCover)})) : [],
     video_url: item.video_url || null,
     status: item.status,
     is_demo: Boolean(item.is_demo),
     created_at: String(item.created_at || ''),
     updated_at: String(item.updated_at || ''),
+    published_at: item.published_at ? String(item.published_at) : null,
   };
 }
 
 export function loadPublicOfflineCache(): PublicOfflineCache | null {
   try {
-    const raw = localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
+    const parsed = memoryCache;
     if (!parsed || typeof parsed !== 'object') return null;
     const listings = Array.isArray(parsed.listings)
       ? parsed.listings
@@ -96,21 +107,14 @@ export function loadPublicOfflineCache(): PublicOfflineCache | null {
   }
 }
 
-function writePublicOfflineCache(cache: PublicOfflineCache): void {
-  try {
-    localStorage.setItem(PUBLIC_OFFLINE_CACHE_KEY, JSON.stringify(cache));
-  } catch {
-    // If storage quota is tight, trim cached listings and retry once
-    try {
-      const trimmed: PublicOfflineCache = {
-        ...cache,
-        listings: cache.listings.slice(0, 50),
-      };
-      localStorage.setItem(PUBLIC_OFFLINE_CACHE_KEY, JSON.stringify(trimmed));
-    } catch {
-      // ignore quota failures gracefully
-    }
-  }
+function writePublicOfflineCache(cache:PublicOfflineCache):void {
+ const clean={...cache,categories:cache.categories.slice(0,200).map(c=>({id:c.id,slug:c.slug,name_ar:c.name_ar,image_url:c.image_url,is_parts_or_accessories:c.is_parts_or_accessories,sort_order:c.sort_order,listings_count:c.listings_count})),sliders:cache.sliders.slice(0,30).map(s=>({id:s.id,title:s.title,subtitle:s.subtitle,image_url:s.image_url,link_category_id:s.link_category_id,sort_order:s.sort_order,is_active:s.is_active})),listings:cache.listings.map(sanitizePublicListing).filter((i):i is Listing=>i!==null).sort((a,b)=>Date.parse((b.published_at||b.created_at).replace(' ','T')+(/Z$|[+-]\d\d:\d\d$/.test(b.published_at||b.created_at)?'':'Z'))-Date.parse((a.published_at||a.created_at).replace(' ','T')+(/Z$|[+-]\d\d:\d\d$/.test(a.published_at||a.created_at)?'':'Z'))).slice(0,MAX_CACHED_LISTINGS)};
+ while(new TextEncoder().encode(JSON.stringify(clean)).byteLength>2*1024*1024 && clean.listings.length)clean.listings.pop();
+ const retained=new Set(clean.listings.map(i=>i.id));clean.detailIds=clean.detailIds.filter(id=>retained.has(id));
+ memoryCache=clean;
+ writeQueue=writeQueue.then(()=>persistSnapshot(clean)).catch(()=>{});
+ window.dispatchEvent(new Event('darajati-cache-updated'));
+ if(navigator.onLine)void cachePublicImages([...clean.categories.map(c=>mediaUrl(c.image_url)),...clean.sliders.map(s=>mediaUrl(s.image_url)),...clean.listings.flatMap(i=>i.images.map(img=>mediaUrl(img.url)))]);
 }
 
 export function hasSavedOfflineBrowseData(): boolean {
@@ -168,14 +172,14 @@ export function savePublicListingsOffline(items: Listing[], replaceUnfiltered = 
     // Keep newly synced unfiltered listings first, preserve any other previously cached approved listings up to limit
     const incomingIds = new Set(cleanIncoming.map((i) => i.id));
     const others = existing.listings.filter((i) => !incomingIds.has(i.id));
-    merged = [...cleanIncoming, ...others].slice(0, MAX_CACHED_LISTINGS);
+    merged = [...cleanIncoming, ...others];
   } else {
     const map = new Map<number, Listing>();
     for (const item of cleanIncoming) map.set(item.id, item);
     for (const prev of existing.listings) {
       if (!map.has(prev.id)) map.set(prev.id, prev);
     }
-    merged = Array.from(map.values()).slice(0, MAX_CACHED_LISTINGS);
+    merged = Array.from(map.values());
   }
 
   const detailSet = new Set(existing.detailIds);
