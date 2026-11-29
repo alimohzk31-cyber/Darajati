@@ -2,6 +2,9 @@ node_modules
 dist
 build
 .git
+.github
+supabase/.temp
+supabase/.branches
 .env
 .env.*
 data

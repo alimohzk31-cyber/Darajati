@@ -1,6 +1,7 @@
 services:
   - type: web
     name: darajati
+    branch: supabase-offline
     runtime: docker
     plan: free
     healthCheckPath: /api/health

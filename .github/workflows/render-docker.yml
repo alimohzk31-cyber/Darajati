@@ -1,0 +1,41 @@
+name: Verify Render Docker image
+
+on:
+  push:
+    branches: [supabase-offline]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out this public commit
+        shell: bash
+        run: |
+          git init .
+          git remote add origin "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "${GITHUB_SHA}"
+          git checkout --detach FETCH_HEAD
+      - name: Build the Render production image
+        run: docker build --progress=plain --tag darajati-render-check .
+      - name: Verify non-root runtime and production artifacts
+        shell: bash
+        run: |
+          test "$(docker image inspect --format '{{.Config.User}}' darajati-render-check)" = node
+          docker run --rm --entrypoint node darajati-render-check --version
+          docker run --rm --entrypoint node darajati-render-check -e '
+            const fs = require("node:fs");
+            for (const file of ["build/server.mjs", "dist/index.html", "dist/sw.js", "dist/manifest.webmanifest", "supabase-root.crt"])
+              if (!fs.existsSync(file)) throw new Error(`Missing ${file}`);
+            for (const file of [".env", "private-backups", "data", "uploads", ".git", "supabase/.temp"])
+              if (fs.existsSync(file)) throw new Error(`Private artifact included: ${file}`);
+            require("pg"); require("@supabase/supabase-js");
+            try { require.resolve("better-sqlite3"); throw new Error("SQLite remains in runtime image"); }
+            catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+            if (!process.versions.node.startsWith("22.")) throw new Error("Expected Node 22");
+            console.log("PASS: Node 22, PostgreSQL/Storage dependencies, PWA artifacts, no private files, no SQLite runtime");
+          '
