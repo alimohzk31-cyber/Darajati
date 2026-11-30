@@ -13,6 +13,7 @@ export default defineConfig(({command, mode}) => {
   const isDocsBuild = mode === 'single';
   const base = isDocsBuild ? '/Darajati/' : '/';
   const outDir = isDocsBuild ? 'docs' : 'dist';
+  const iconVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
   return {
     base,
     plugins: [
@@ -35,9 +36,9 @@ export default defineConfig(({command, mode}) => {
           start_url: base,
           scope: base,
           icons: [
-            { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-            { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-            { src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+            { src: `pwa-192x192.png?v=${iconVersion}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+            { src: `pwa-512x512.png?v=${iconVersion}`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+            { src: `pwa-maskable-512x512.png?v=${iconVersion}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
         injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],globIgnores:['**/AdminDashboard*','**/file_*.png','pwa-*.png','apple-touch-icon.png','icon.svg']},
