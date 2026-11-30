@@ -10,6 +10,9 @@ supabase/.branches
 data
 uploads
 private-backups
+private-signing
+private-archive
+*.code-workspace
 release
 .test-production
 docs

@@ -1,5 +1,5 @@
 import {mediaUrl,thumbnailUrl} from '../utils/paths';
-import { appPath } from '../utils/paths';
+import { appPath, PUBLIC_APP_ORIGIN } from '../utils/paths';
 import React, { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -168,7 +168,7 @@ export function ListingDetailsView({
   });
 
   const handleShare = async () => {
-    const url = `${window.location.origin}${appPath('/')}?listing=${listing.id}`;
+    const url = `${PUBLIC_APP_ORIGIN}/?listing=${listing.id}`;
     if (navigator.share) {
       try {
         await navigator.share({

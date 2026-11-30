@@ -1,3 +1,4 @@
+export const PUBLIC_APP_ORIGIN = 'https://darajati.up.railway.app';
 export const appPath = (path = '/') => `${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
 
 export function appRoute(): string {

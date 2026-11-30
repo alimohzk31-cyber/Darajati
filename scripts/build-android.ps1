@@ -1,7 +1,7 @@
 param([switch]$DebugOnly)
 $ErrorActionPreference='Stop'
 $project=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
-$signing=Join-Path (Split-Path $project -Parent) '_Darajati_Android_Signing'
+$signing=Join-Path $project 'private-signing\android'
 $java='C:\Program Files\Eclipse Adoptium\jdk-21.0.12.101-hotspot'
 if(-not (Test-Path -LiteralPath (Join-Path $java 'bin\java.exe'))){throw 'Java 21 is required. Update the local Java path in this script if necessary.'}
 $previousJava=$env:JAVA_HOME
@@ -11,7 +11,7 @@ try {
     $env:DEBUG=$null
     if(-not $DebugOnly){
         if(-not (Test-Path -LiteralPath (Join-Path $signing 'darajati-release.p12'))){throw 'The original private signing key is required; never generate a replacement for updates.'}
-        $env:DARAJATI_KEYSTORE='../../_Darajati_Android_Signing/darajati-release.p12'
+        $env:DARAJATI_KEYSTORE='../private-signing/android/darajati-release.p12'
         $secure=(Get-Content -LiteralPath (Join-Path $signing 'password.dpapi') -Raw).Trim() | ConvertTo-SecureString
         $credential=[Management.Automation.PSCredential]::new('signing',$secure)
         $env:DARAJATI_STORE_PASSWORD=$credential.GetNetworkCredential().Password

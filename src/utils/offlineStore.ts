@@ -116,7 +116,7 @@ function writePublicOfflineCache(cache:PublicOfflineCache):void {
  writeQueue=writeQueue.then(()=>persistSnapshot(clean)).catch(()=>{});
  window.dispatchEvent(new Event('darajati-cache-updated'));
  if(navigator.onLine){clearTimeout(imageWarmupTimer);imageWarmupTimer=setTimeout(()=>{
-  void cachePublicImages([...clean.sliders.map(s=>thumbnailUrl(s.image_url,960)),...clean.categories.map(c=>thumbnailUrl(c.image_url,480)),...clean.listings.flatMap(i=>i.images.flatMap(img=>[thumbnailUrl(img.url,480),thumbnailUrl(img.url,960)]))]);
+  void cachePublicImages([...clean.listings.map(i=>thumbnailUrl((i.images.find(img=>img.isCover)||i.images[0])?.url||'',480)).filter(Boolean),...clean.sliders.map(s=>thumbnailUrl(s.image_url,960)),...clean.categories.map(c=>thumbnailUrl(c.image_url,480)),...clean.listings.flatMap(i=>i.images.map(img=>thumbnailUrl(img.url,960)))]);
  },2500);}
 }
 

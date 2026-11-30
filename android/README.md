@@ -1,6 +1,6 @@
 # Darajati Android
 
-Android-only package: `com.darajati.app`, version `1.0.1` (versionCode `2`), minimum Android 8.0 / API 26, target API 36.
+Android-only package: `com.darajati.app`, version `1.0.3` (versionCode `4`), minimum Android 8.0 / API 26, target API 36.
 
 This native Android container opens the existing HTTPS application at https://darajati.up.railway.app/. The web app, Railway API and existing Supabase database remain authoritative. No database key, admin credential, environment file or server code is bundled. This is not an iOS or Capacitor build.
 
@@ -12,7 +12,7 @@ The wrapper supports multiple image selection, video selection, full-screen vide
 
 Run `powershell -File scripts/build-android.ps1` from the main project. Java 21 and the Gradle wrapper are used locally; the helper avoids the Windows Java command-line issue with Arabic folder names. `android/local.properties` points at the installed Android SDK and is ignored by Git.
 
-The helper decrypts the signing password using Windows DPAPI for the current Windows account. Private signing files are outside the repository in the restricted sibling folder `_Darajati_Android_Signing`; a verified private backup is in `_Darajati_Android_Signing_Backup_20261129`. Never replace the key for an update. Before reinstalling Windows or changing computers, export its password privately to a password manager and keep an offline copy of the original key. A second directory on the same disk does not protect against disk failure.
+The helper decrypts the signing password using Windows DPAPI for the current Windows account. Private signing files are inside `private-signing/android`; a verified, separate private backup is in `private-backups/android-signing/original-20261129`. Both directories are excluded from Git and Docker. Never replace the key for an update. Before reinstalling Windows or changing computers, export its password privately to a password manager and keep an offline copy of the original key. A second directory on the same disk does not protect against disk failure.
 
 Outputs: `release/android/Darajati.apk` and `release/android/Darajati.aab`. Both use the same original release/upload certificate. Always increment versionCode for future store updates. If Google Play App Signing creates another distribution key, keep the direct/Uptodown signing key and document Play's distribution certificate separately.
 

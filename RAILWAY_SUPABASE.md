@@ -37,7 +37,7 @@ This repair does not create a Railway service or authorize a paid plan. Use only
 
 Local detailed results are in `.test-production/railway-production-smoke.json`, `.test-production/railway-docker-ci.json`, and `.test-production/integrated/{results,offline-navigation,final-cold,migration-verification}.json`. These private test outputs are not committed. One initial browser run timed out waiting for networkidle after reload; the test now waits for DOM loading and explicitly checks the reconciled IndexedDB snapshot, and the rerun passed.
 
-The existing public service is https://darajati-production.up.railway.app in project responsible-fulfillment, service Darajati. Its source branch is supabase-offline. Keep APP_URL aligned with that domain and PORT aligned with its 8080 target port.
+The existing public service is https://darajati.up.railway.app in project responsible-fulfillment, service Darajati. Its source branch is supabase-offline. Keep APP_URL aligned with that domain and PORT aligned with its 8080 target port.
 
 ## Connectivity recovery repair
 

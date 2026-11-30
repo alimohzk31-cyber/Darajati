@@ -20,7 +20,7 @@ registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.locatio
  const refresh=(async()=>{
  try{
   const response=await fetch(request);
-  if(!response.ok){if(response.status>=500)return(await cache.match(request))||response;if(response.status===403||response.status===404)await cache.delete(request);return response;}
+  if(!response.ok){if(response.status>=500)return(await cache.match(request))||(await cache.match(request,{ignoreSearch:true}))||response;if(response.status===403||response.status===404)await cache.delete(request);return response;}
   if(response.headers.get('X-Darajati-Media-Scope')==='public'){
    const bytes=await response.clone().arrayBuffer();
    if(bytes.byteLength<=maxImageBytes){
@@ -34,7 +34,8 @@ registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.locatio
   }
   return response;
  }catch{
-  const cached=await cache.match(request);return cached||new Response('',{status:503,statusText:'Image not saved for offline browsing'});
+  // A saved card preview can also render the gallery offline before its larger variant arrives.
+  const cached=(await cache.match(request))||(await cache.match(request,{ignoreSearch:true}));return cached||new Response('',{status:503,statusText:'Image not saved for offline browsing'});
  }
  })();
  if(cached){event.waitUntil(refresh.then(()=>{}));return cached;}

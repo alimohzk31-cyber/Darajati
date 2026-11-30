@@ -20,9 +20,13 @@ try {
     assert.equal(await page.locator('footer button').count(),0);
     assert.match(await page.locator('footer').innerText(),/دراجتي \| من العراق إلى كل العالم/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    const headingBox = await page.getByRole('heading',{name:'أحدث الدراجات',exact:true}).boundingBox();
-    const buttonBox = await button.boundingBox();
-    assert.ok(Math.abs(headingBox.y-buttonBox.y)<35);
+    const aligned = await button.evaluate(button => {
+      const row = button.parentElement;
+      const headingBox = row.querySelector('h2').getBoundingClientRect();
+      const buttonBox = button.getBoundingClientRect();
+      return Math.abs(headingBox.y+headingBox.height/2-buttonBox.y-buttonBox.height/2)<3;
+    });
+    assert.ok(aligned,'Install button aligns with the section title');
     await context.setOffline(true);
     await page.getByText('لا يوجد اتصال بالإنترنت',{exact:true}).waitFor();
     await context.setOffline(false);

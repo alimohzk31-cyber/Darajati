@@ -39,7 +39,7 @@ public final class MainActivity extends ComponentActivity {
 
     static boolean isTrusted(Uri uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && (uri.getPort() == -1 || uri.getPort() == 443)
-            && ("darajati.up.railway.app".equalsIgnoreCase(uri.getHost()) || "darajati-production.up.railway.app".equalsIgnoreCase(uri.getHost()));
+            && "darajati.up.railway.app".equalsIgnoreCase(uri.getHost());
     }
 
     @Override public void onCreate(Bundle state) {

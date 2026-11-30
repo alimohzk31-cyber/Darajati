@@ -27,7 +27,17 @@ try{
  pass('Category navigation and return to home work');
  const search=page.locator('input[placeholder*="ابحث"]').first();await search.fill(listings.items[0].brand||listings.items[0].title.split(' ')[0]);await page.waitForTimeout(1500);await search.fill('');
  pass('Search remains interactive');
- await page.waitForTimeout(4000);await page.context().setOffline(true);await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('article');await page.locator('article').first().click();await page.getByRole('button',{name:'رجوع',exact:true}).waitFor();
+ await page.waitForTimeout(4000);
+ const cover=(listings.items[0].images.find(i=>i.isCover)||listings.items[0].images[0]).url;
+ await page.evaluate(async value=>{
+  const cache=await caches.open('darajati-public-media-v2');
+  const url=new URL(value,location.origin);url.searchParams.set('w','480');
+  if(!await cache.match(url.href))throw Error('Card preview must be saved before offline test');
+  for(const request of await cache.keys()){const saved=new URL(request.url);if(saved.pathname===url.pathname&&saved.searchParams.get('w')!=='480')await cache.delete(request);}
+ },cover);
+ await page.context().setOffline(true);await page.reload({waitUntil:'domcontentloaded'});await page.waitForSelector('article');await page.locator('article').first().click();await page.getByRole('button',{name:'رجوع',exact:true}).waitFor();
+ await page.waitForFunction(value=>[...document.images].some(i=>new URL(i.src).pathname===new URL(value,location.origin).pathname&&i.src.includes('w=960')&&i.complete&&i.naturalWidth>0),cover,{timeout:15000});
+ pass('Offline gallery renders the saved card preview when the larger variant is absent');
  await page.waitForFunction(()=>[...document.querySelectorAll('img')].some(i=>i.complete&&i.naturalWidth>0),{},{timeout:10000});
  pass('Saved home, listing detail and images survive a fully offline reload');
  assert.deepEqual(report.errors,[]);report.success=true;

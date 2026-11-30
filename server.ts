@@ -5,7 +5,7 @@ import { storage } from './server/storage.ts';
 import crypto from 'crypto';
 import express from 'express';
 import compression from 'compression';
-import {imageVariant} from './server/imageVariants.ts';
+import {imageVariant,cachedImageVariant} from './server/imageVariants.ts';
 import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import multer from 'multer';
@@ -526,12 +526,15 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
         res.setHeader('X-Darajati-Media-Scope', 'private');
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
+    const width=Number(req.query.w);
+    // Authorization above is always checked, even when derived bytes are warm.
+    const variant=kind==='images'&&[160,480,960].includes(width)?cachedImageVariant(relUrl,width):undefined;
+    if(variant){res.type('webp');res.send(variant);return;}
     const bytes = await downloadMedia(`uploads/${kind}/${filename}`);
     if (!bytes) {
         res.status(404).json({ error: 'الملف غير موجود.' });
         return;
     }
-    const width=Number(req.query.w);
     if(kind==='images' && [160,480,960].includes(width)) {
         res.type('webp');res.send(await imageVariant(relUrl,bytes,width));return;
     }

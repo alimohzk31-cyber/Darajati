@@ -1,4 +1,4 @@
-import { mediaUrl, thumbnailUrl } from '../utils/paths';
+import { appPath, mediaUrl, thumbnailUrl } from '../utils/paths';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Bike, WifiOff } from 'lucide-react';
 import {
@@ -6,72 +6,13 @@ import {
   subscribeServerConnectivity,
 } from '../utils/api';
 
-export function BrandLogo({
-  light = true,
-  size = 'md',
-}: {
-  light?: boolean;
-  size?: 'sm' | 'md' | 'lg';
-}) {
-  const iconClass =
-    size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-11 h-11' : 'w-9 h-9';
-  const textClass =
-    size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
-
+export function BrandLogo({light = true, size = 'md'}: {light?: boolean; size?: 'sm' | 'md' | 'lg'}) {
+  const iconClass = size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-11 h-11' : 'w-9 h-9';
+  const textClass = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 select-none">
-      <svg
-        viewBox="0 0 64 42"
-        className={iconClass}
-        fill="none"
-        aria-hidden="true"
-      >
-        {/* Rear & Front Wheels */}
-        <circle
-          cx="15"
-          cy="29"
-          r="9"
-          stroke={light ? '#FFFFFF' : '#0D2545'}
-          strokeWidth="3.5"
-        />
-        <circle cx="15" cy="29" r="3" fill="#F96B11" />
-        <circle
-          cx="50"
-          cy="29"
-          r="9"
-          stroke={light ? '#FFFFFF' : '#0D2545'}
-          strokeWidth="3.5"
-        />
-        <circle cx="50" cy="29" r="3" fill="#F96B11" />
-
-        {/* Sportbike Fairing & Tank */}
-        <path
-          d="M15 29L24 18H36L45 12L52 20L50 29"
-          stroke={light ? '#FFFFFF' : '#0D2545'}
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <path
-          d="M20 17C24 13 33 12 40 14L47 19C44 22 36 24 28 24L20 17Z"
-          fill="#F96B11"
-        />
-        {/* Windshield */}
-        <path
-          d="M42 13L46 8L50 13"
-          stroke={light ? '#FFFFFF' : '#0D2545'}
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-      <span
-        className={`font-extrabold tracking-tight ${textClass} ${
-          light ? 'text-white' : 'text-[#0D2545]'
-        }`}
-      >
-        دراجتي
-      </span>
+      <img src={appPath('/brand/header-mark.webp')} alt="" className={`${iconClass} object-contain rounded-md`} width={44} height={44} decoding="async" fetchPriority="high" />
+      <span className={`font-extrabold tracking-tight ${textClass} ${light ? 'text-white' : 'text-[#0D2545]'}`}>دراجتي</span>
     </span>
   );
 }
@@ -108,11 +49,33 @@ export function ProgressiveImage({
     setErrored(false);
     setLoaded(false);
     setUseOriginal(false);
+    setRetry(0);
   }, [src]);
 
   useEffect(() => {
     if (online) setErrored(false);
   }, [online]);
+
+  // Retry only failed image reads, with a small bounded backoff. Never retry mutations.
+  useEffect(() => {
+    if (!errored || !navigator.onLine || retry >= 2) return;
+    const timer = window.setTimeout(() => {
+      setRetry(value => value + 1);
+      setUseOriginal(false);
+      setErrored(false);
+    }, retry === 0 ? 2000 : 6000);
+    return () => window.clearTimeout(timer);
+  }, [errored, retry]);
+
+  useEffect(() => {
+    const reconnect = () => {
+      setRetry(0);
+      setUseOriginal(false);
+      setErrored(false);
+    };
+    window.addEventListener('online', reconnect);
+    return () => window.removeEventListener('online', reconnect);
+  }, []);
 
   if (!src || errored) {
     const offlineMissing = Boolean(src) && errored && !online;

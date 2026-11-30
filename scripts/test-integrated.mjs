@@ -38,7 +38,7 @@ try{
  const image=fs.readFileSync(imagePath);
  const form=new FormData();form.append('images',new Blob([image],{type:'image/jpeg'}),'original.jpg');
  const uploaded=await request('/api/upload/images',{method:'POST',body:form});const ownerCookie=cookie(uploaded.res);const imageUrl=uploaded.body.urls[0];
- await request(imageUrl,{},403);const privateImage=await request(imageUrl,{headers:{Cookie:ownerCookie}});assert.match(privateImage.res.headers.get('cache-control'),/no-store/);
+ await request(imageUrl,{},403);await request(imageUrl+'?w=480',{},403);const privateImage=await request(imageUrl,{headers:{Cookie:ownerCookie}});assert.match(privateImage.res.headers.get('cache-control'),/no-store/);
  pass('Storage: upload original image, private access denied, owner preview allowed and never cached');
  const payload={title:listing.title,brand:listing.brand,category_id:listing.category_id,governorate:listing.governorate,area:listing.area,model_year:listing.model_year||2025,engine_cc:listing.engine_cc,motor_watts:listing.motor_watts,condition:listing.condition,price_iqd:listing.price_iqd,negotiable:listing.negotiable,phone:listing.phone,description:listing.description,keywords:listing.keywords,images:[{url:imageUrl,isCover:true}]};
  await request('/api/listings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)},403);
@@ -54,6 +54,7 @@ try{
  await request(`/api/admin/listings/${id}`,{method:'PATCH',headers:{...adminHeaders,Origin:'https://untrusted.invalid'},body:JSON.stringify({status:'approved'})},403);
  await request(`/api/admin/listings/${id}`,{method:'PATCH',headers:adminHeaders,body:JSON.stringify({status:'approved'})});
  const published=await request(imageUrl);assert.equal(published.res.headers.get('x-darajati-media-scope'),'public');
+ await request(imageUrl+'?w=480');await request(imageUrl+'?w=480');
  for(const url of ['/api/admin/overview','/api/admin/listings?status=approved','/api/admin/search?q='+encodeURIComponent(listing.title.split(' ')[0]),'/api/admin/sliders','/api/admin/reports','/api/admin/notifications','/api/admin/audit-logs','/api/admin/settings','/api/admin/synonyms'])await request(url,{headers:{Cookie:adminCookie}});
  pass('Admin: original PIN, HttpOnly session, CSRF/origin protection, moderation and all dashboard reads');
  // An actual unchanged original image is used for the isolated CRUD record.
@@ -66,9 +67,9 @@ try{
  const profile=path.join(out,'browser-profile');
  const launch=()=>chromium.launchPersistentContext(profile,{headless:true,channel:process.env.PLAYWRIGHT_CHANNEL||'chrome',viewport:{width:390,height:844}});
  context=await launch();let page=await context.newPage();page.on('pageerror',e=>report.browserErrors.push(e.message));
- await page.goto(base,{waitUntil:'networkidle',timeout:90000});
+ await page.goto(base,{waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForFunction(()=>document.querySelector('#root')?.textContent.includes('دراجتي'));
- await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload({waitUntil:'networkidle',timeout:90000});
+ await page.evaluate(()=>navigator.serviceWorker.ready);await page.reload({waitUntil:'domcontentloaded',timeout:90000});
  await page.waitForFunction(async()=>{const db=await new Promise((resolve,reject)=>{const r=indexedDB.open('darajati-public-v2');r.onsuccess=()=>resolve(r.result);r.onerror=reject;});const value=await new Promise(resolve=>{const r=db.transaction('snapshots').objectStore('snapshots').get('public');r.onsuccess=()=>resolve(r.result);});return value?.listings?.length>0;});
  await page.waitForFunction(async()=>{const c=await caches.open('darajati-public-media-v2');return(await c.keys()).length>=6;});
  const onlineText=await page.locator('#root').innerText();assert.ok(onlineText.includes(listing.title));
@@ -80,7 +81,7 @@ try{
   report.limitations.push('The original dataset contains no videos; the QA video was recorded from an original source image and stored only in the isolated QA bucket.');
  }
  let writes=0;const onRequest=r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method()))writes++;};page.on('request',onRequest);
- await context.setOffline(true);await page.waitForSelector('time');
+ await context.setOffline(true);await page.locator('[role=status]').waitFor();
  await page.getByRole('button',{name:'إضافة دراجة',exact:true}).click();
  assert.equal(await page.locator('input[type=file]').count(),0);
  const searchInput=page.locator('input[placeholder*="ابحث"]').first();await searchInput.fill(listing.title.split(' ')[0]);await page.waitForTimeout(600);
@@ -89,14 +90,14 @@ try{
  const imageLoaded=await page.locator('article img').evaluateAll(images=>images.some(i=>i.complete&&i.naturalWidth>0&&Number(getComputedStyle(i).opacity)>0.9));assert.ok(imageLoaded);
  await page.screenshot({path:path.join(out,'offline-mobile.png'),fullPage:true});assert.equal(writes,0);
  const localKeys=await page.evaluate(()=>Object.keys(localStorage));assert.ok(!localKeys.some(k=>/admin|csrf|password|supabase.*key/i.test(k)));
- pass('Browser Offline: cached listing/images searchable; timestamp visible; publishing blocked; zero queued or sent writes');
+ pass('Browser Offline: cached listing/images searchable; compact offline notice visible; publishing blocked; zero queued or sent writes');
  await context.close();context=await launch();await context.setOffline(true);page=await context.newPage();page.on('pageerror',e=>report.browserErrors.push(e.message));
- await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});await page.waitForSelector('time');assert.ok((await page.locator('#root').innerText()).includes(listing.title));
+ await page.goto(base,{waitUntil:'domcontentloaded',timeout:60000});await page.locator('[role=status]').waitFor();assert.ok((await page.locator('#root').innerText()).includes(listing.title));
  pass('Cold Offline: browser closed and reopened without internet; PWA shell and original cached data remain available');
  await page.clock.install({time:Date.now()+2*60*60*1000});assert.ok((await page.locator('#root').innerText()).includes(listing.title));pass('Retention: advancing the offline clock beyond the recent-publication window does not discard cached listings');
  const cacheInspection=await page.evaluate(async()=>{const db=await new Promise(resolve=>{const r=indexedDB.open('darajati-public-v2');r.onsuccess=()=>resolve(r.result);});const snapshot=await new Promise(resolve=>{const r=db.transaction('snapshots').objectStore('snapshots').get('public');r.onsuccess=()=>resolve(r.result);});const names=await caches.keys();let privateEntries=0;for(const name of names){const cache=await caches.open(name);for(const req of await cache.keys())if(/\/api\/|AdminDashboard|\/admin(?:\/|$)/i.test(req.url))privateEntries++;}return{stores:[...db.objectStoreNames],count:snapshot.listings.length,privateEntries,hasSensitive:/owner_token|owner_code|csrf|password_hash|service_role/i.test(JSON.stringify(snapshot))};});
  assert.deepEqual(cacheInspection.stores,['snapshots']);assert.ok(cacheInspection.count<=150);assert.equal(cacheInspection.privateEntries,0);assert.equal(cacheInspection.hasSensitive,false);report.cacheInspection=cacheInspection;
- await context.setOffline(false);await page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:60000});await page.waitForFunction(()=>!document.querySelector('time'));
+ await context.setOffline(false);await page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:60000});await page.waitForFunction(()=>!document.querySelector('[role=status]'));
  pass('Reconnect: automatically refreshed from PostgreSQL without restarting or manually reloading the app');
  // Change moderation only in the isolated schema, and confirm that stale cached data is withdrawn online.
  await request(`/api/admin/listings/${id}`,{method:'PATCH',headers:adminHeaders,body:JSON.stringify({status:'rejected'})});

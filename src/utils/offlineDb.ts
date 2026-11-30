@@ -15,10 +15,11 @@ export function cachePublicImages(urls:string[]){
   if(!navigator.onLine||!('caches'in window))return;
   const cache=await caches.open(MEDIA_CACHE);
   for(const value of [...new Set(urls)].slice(0,MAX_IMAGES)){
+   if(!navigator.onLine)break;
    const url=new URL(value,location.origin);
    if(url.origin!==location.origin||!/\/(uploads\/images|src\/assets\/images|assets)\//.test(url.pathname))continue;
    if(await cache.match(url.href))continue;
-   try{const response=await fetch(url.href,{credentials:'include'});if(!response.ok||response.headers.get('X-Darajati-Media-Scope')!=='public')continue;const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>5*1024*1024)continue;await cache.put(url.href,response);}catch{/* Offline: retain the last complete cache. */}
+   try{const response=await fetch(url.href,{credentials:'include',priority:'low',signal:AbortSignal.timeout(15000)});if(!response.ok||response.headers.get('X-Darajati-Media-Scope')!=='public')continue;const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>5*1024*1024)continue;await cache.put(url.href,response);}catch{/* Offline: retain the last complete cache and allow the next image to proceed. */}
   }
   let total=0;const requests=await cache.keys();
   for(let i=requests.length-1;i>=0;i--){const response=await cache.match(requests[i]);const size=response? (await response.clone().arrayBuffer()).byteLength:0;total+=size;if(total>MAX_BYTES||requests.length-i>MAX_IMAGES)await cache.delete(requests[i]);}
