@@ -1,4 +1,4 @@
-import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData} from './utils/offlineStore';
+import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -40,6 +40,7 @@ import {
   fetchSmartSearch,
   getFavorites,
   getLastKnownServerOnline,
+  getConnectivityMessage,
   getOwnerTokenForListing,
   getSavedGovernorate,
   getSavedHideDemo,
@@ -56,11 +57,17 @@ import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
 import { HeroSlider } from './components/HeroSlider';
 import { ListingCard } from './components/ListingCard';
 import { BottomNav } from './components/BottomNav';
-import { AddListingModal } from './components/AddListingModal';
-import { ListingDetailsView } from './components/ListingDetailsView';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
 const AdminDashboard = React.lazy(() => import('./components/AdminDashboard'));
+const LazyAddListingModal = React.lazy(() => import('./components/AddListingModal').then(module=>({default:module.AddListingModal})));
+function AddListingModal(props: React.ComponentProps<typeof LazyAddListingModal>) {
+ return props.isOpen ? <Suspense fallback={null}><LazyAddListingModal {...props}/></Suspense> : null;
+}
+const LazyListingDetails = React.lazy(() => import('./components/ListingDetailsView').then(module=>({default:module.ListingDetailsView})));
+function ListingDetailsView(props: React.ComponentProps<typeof LazyListingDetails>) {
+ return <Suspense fallback={<div className="min-h-64 bg-[#F4F6F9] animate-pulse"/>}><LazyListingDetails {...props}/></Suspense>;
+}
 
 type PrimaryTab = 'home' | 'categories';
 type RouteMode =
@@ -408,27 +415,42 @@ export default function App() {
   useEffect(()=>{if(!isOnline)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'){void loadBootData();void loadListings();}},60000);return()=>window.clearInterval(timer);},[isOnline,loadBootData,loadListings]);
 
   // Load detail listing when entering listing_detail route
+  const detailRequestRef = useRef<{id:number;admin:boolean;task:Promise<void>} | null>(null);
+  const detailVersionRef = useRef(0);
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
+    if(detailRequestRef.current?.id===listingId && detailRequestRef.current.admin===adminPreview)return detailRequestRef.current.task;
+    const version=++detailVersionRef.current;
+    const task=(async()=>{
     if (pushUrl) {
       window.history.pushState({}, '', appPath(adminPreview ? `/admin?listing=${listingId}` : `/?listing=${listingId}`));
     }
     setReturnToAdmin(adminPreview);
-    setRoute({ type: 'listing_detail', listingId });
-    setDetailLoading(true);
+    setRoute(current=>current.type==='listing_detail'&&current.listingId===listingId?current:{ type: 'listing_detail', listingId });
+    const cached=adminPreview?null:getCachedListingByIdOffline(listingId);
+    setDetailListing(cached);
+    setDetailIsOwner(false);
+    setDetailLoading(!cached);
     setDetailError(null);
     try {
       const ownerToken = adminPreview ? undefined : getOwnerTokenForListing(listingId);
       const res = adminPreview
         ? await fetchAdminListingById(listingId)
         : await fetchListingById(listingId, ownerToken);
+      if(version!==detailVersionRef.current)return;
       setDetailListing(res.listing);
       setDetailIsOwner(res.isOwner);
     } catch (err: any) {
-      setDetailError(err?.message || 'تعذر تحميل تفاصيل المنشور.');
-      setDetailListing(null);
+      if(version!==detailVersionRef.current)return;
+      if(!cached || err?.status===403 || err?.status===404){
+        setDetailError(err?.message || 'تعذر تحميل تفاصيل المنشور.');
+        setDetailListing(null);
+      }
     } finally {
-      setDetailLoading(false);
+      if(version===detailVersionRef.current){setDetailLoading(false);detailRequestRef.current=null;}
     }
+    })();
+    detailRequestRef.current={id:listingId,admin:adminPreview,task};
+    return task;
   }, []);
 
   useEffect(() => {
@@ -730,7 +752,7 @@ export default function App() {
           >
             <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
-            <span>{typeof navigator !== 'undefined' && !navigator.onLine ? 'اتصال الإنترنت منقطع — تعرض بيانات محفوظة' : 'خادم التطبيق غير متاح — تعرض بيانات محفوظة'}</span>
+            <span>{getConnectivityMessage()}</span>
             <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
           </div>
         )}
@@ -812,7 +834,7 @@ export default function App() {
         >
           <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
           {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
-          <span>{typeof navigator !== 'undefined' && !navigator.onLine ? 'اتصال الإنترنت منقطع — تعرض بيانات محفوظة' : 'خادم التطبيق غير متاح — تعرض بيانات محفوظة'}</span>
+          <span>{getConnectivityMessage()}</span>
           <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
         </div>
       )}

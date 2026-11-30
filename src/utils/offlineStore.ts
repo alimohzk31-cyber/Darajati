@@ -1,5 +1,5 @@
 import {readSnapshot,persistSnapshot,cachePublicImages,removeCachedImages} from './offlineDb';
-import {mediaUrl} from './paths';
+import {mediaUrl,thumbnailUrl} from './paths';
 import {
   Category,
   IRAQI_GOVERNORATES,
@@ -14,6 +14,7 @@ const PUBLIC_OFFLINE_CACHE_KEY = 'darajati_public_cache_v1';
 const MAX_CACHED_LISTINGS = 150;
 let memoryCache:PublicOfflineCache|null=null;
 let writeQueue=Promise.resolve();
+let imageWarmupTimer:ReturnType<typeof setTimeout>|undefined;
 export async function initializeOfflineStore(){
  const saved=await readSnapshot();
  try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)await persistSnapshot(memoryCache);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);}catch{memoryCache=null;}
@@ -114,7 +115,9 @@ function writePublicOfflineCache(cache:PublicOfflineCache):void {
  memoryCache=clean;
  writeQueue=writeQueue.then(()=>persistSnapshot(clean)).catch(()=>{});
  window.dispatchEvent(new Event('darajati-cache-updated'));
- if(navigator.onLine)void cachePublicImages([...clean.categories.map(c=>mediaUrl(c.image_url)),...clean.sliders.map(s=>mediaUrl(s.image_url)),...clean.listings.flatMap(i=>i.images.map(img=>mediaUrl(img.url)))]);
+ if(navigator.onLine){clearTimeout(imageWarmupTimer);imageWarmupTimer=setTimeout(()=>{
+  void cachePublicImages([...clean.sliders.map(s=>thumbnailUrl(s.image_url,960)),...clean.categories.map(c=>thumbnailUrl(c.image_url,480)),...clean.listings.flatMap(i=>i.images.flatMap(img=>[thumbnailUrl(img.url,480),thumbnailUrl(img.url,960)]))]);
+ },2500);}
 }
 
 export function hasSavedOfflineBrowseData(): boolean {

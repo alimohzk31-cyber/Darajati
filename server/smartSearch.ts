@@ -315,9 +315,9 @@ export async function loadActiveCategoriesAndSynonyms() {
         .all() as SearchSynonymRow[];
     return { categories, synonyms };
 }
-export async function parseSmartQuery(rawQuery: string, ignoredChips: string[] = []): Promise<ParsedSearchIntent> {
+export async function parseSmartQuery(rawQuery: string, ignoredChips: string[] = [], metadata?: Awaited<ReturnType<typeof loadActiveCategoriesAndSynonyms>>): Promise<ParsedSearchIntent> {
     const ignored = new Set(ignoredChips);
-    const { categories, synonyms } = await loadActiveCategoriesAndSynonyms();
+    const { categories, synonyms } = metadata || await loadActiveCategoriesAndSynonyms();
     const catBySlug = Object.fromEntries(categories.map((c) => [c.slug, c]));
     const catById = Object.fromEntries(categories.map((c) => [c.id, c]));
     let working = normalizeArabicText(rawQuery);
@@ -835,7 +835,7 @@ export async function runSmartSearch(input: ListingSearchInput, formatRow: (row:
     const hasTextQuery = q.length > 0;
     const { categories, synonyms } = await loadActiveCategoriesAndSynonyms();
     const catById = Object.fromEntries(categories.map((c) => [c.id, c]));
-    const parsed = hasTextQuery ? await parseSmartQuery(q, input.ignoredChips || []) : null;
+    const parsed = hasTextQuery ? await parseSmartQuery(q, input.ignoredChips || [], {categories,synonyms}) : null;
     // Detect conflicts between explicit page filters and NLP-extracted query intents
     const conflicts: SmartSearchConflict[] = [];
     const pageGov = input.governorate && input.governorate !== 'جميع المحافظات' ? input.governorate.trim() : null;
@@ -1205,7 +1205,7 @@ export async function runSmartSearch(input: ListingSearchInput, formatRow: (row:
 export async function getSmartSuggestions(rawQuery: string) {
     const { categories, synonyms } = await loadActiveCategoriesAndSynonyms();
     const qNorm = normalizeArabicText(rawQuery);
-    const parsed = qNorm ? await parseSmartQuery(rawQuery) : null;
+    const parsed = qNorm ? await parseSmartQuery(rawQuery,[],{categories,synonyms}) : null;
     if (!qNorm) {
         return {
             categories: categories.slice(0, 6),

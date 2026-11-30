@@ -34,6 +34,7 @@ export function ListingCard({
       <div className="relative w-36 xs:w-40 sm:w-full h-32 sm:h-auto sm:aspect-[4/3] shrink-0 overflow-hidden bg-slate-100">
         <ProgressiveImage
           src={coverImage}
+          width={480}
           alt={listing.title}
           containerClassName="w-full h-full"
           className="group-hover:scale-[1.03] transition-transform duration-300"

@@ -23,3 +23,11 @@ github-pages/
 *.zip
 render.env
 railway.env
+android/.gradle/
+android/**/build/
+android/local.properties
+*.jks
+*.keystore
+*.p12
+*.aab
+*.apk

@@ -48,6 +48,11 @@ let lastKnownServerOnline: boolean =
 let successfulResponseVersion = 0;
 let reachabilityCheck: Promise<boolean> | undefined;
 const HEALTH_TIMEOUT_MS = 15000;
+let connectivityReason: 'offline'|'server'|'slow' = 'slow';
+export function getConnectivityMessage(): string {
+ if(typeof navigator!=='undefined'&&!navigator.onLine)return 'اتصال الإنترنت منقطع — تعرض بيانات محفوظة';
+ return connectivityReason==='server'?'خادم التطبيق غير متاح — تعرض بيانات محفوظة':'الاتصال بطيء أو تعذر التحقق منه — تعرض بيانات محفوظة';
+}
 const connectivityListeners = new Set<(online: boolean) => void>();
 const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
 const isStaticWithoutBackend = import.meta.env.MODE === 'single' && !API_BASE_URL;
@@ -69,7 +74,8 @@ export function getLastKnownServerOnline(): boolean {
   return lastKnownServerOnline;
 }
 
-export function setServerConnectivityState(online: boolean): void {
+export function setServerConnectivityState(online: boolean, reason: 'offline'|'server'|'slow' = 'slow'): void {
+  connectivityReason=reason;
   const effective =
     typeof navigator !== 'undefined' && !navigator.onLine ? false : online;
   if (effective) successfulResponseVersion++;
@@ -122,7 +128,7 @@ export async function checkServerReachable(): Promise<boolean> {
       const data = res.ok ? await res.json().catch(() => null) : null;
       const reachable = Boolean(res.ok && res.headers.get('X-Darajati-Live') === '1' && data?.ok === true);
       if (reachable) setServerConnectivityState(true);
-      else if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false);
+      else if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false,res.status>=500?'server':'slow');
       return reachable;
     } catch {
       // A slow/failed old probe cannot invalidate a newer successful API call.
@@ -173,7 +179,15 @@ export class ApiError extends Error {
   }
 }
 
-async function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
+const pendingReads = new Map<string,Promise<unknown>>();
+function requestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
+  if(String(options.method||'GET').toUpperCase()!=='GET'||options.signal)return performRequestJson<T>(url,options);
+  const key=url+JSON.stringify(options.headers||{});
+  const pending=pendingReads.get(key);if(pending)return pending as Promise<T>;
+  const task=performRequestJson<T>(url,options).finally(()=>pendingReads.delete(key));
+  pendingReads.set(key,task);return task;
+}
+async function performRequestJson<T>(url: string, options: RequestInit = {}): Promise<T> {
   if (isStaticWithoutBackend && (typeof navigator === 'undefined' || navigator.onLine)) {
     throw new ApiError('هذه النسخة مستضافة على GitHub Pages. عرض البيانات الأصلية يتطلب ربط خادم Darajati الخلفي عبر VITE_API_BASE_URL.');
   }
@@ -426,7 +440,7 @@ export async function fetchSmartSearch(
     );
     savePublicListingsOffline(res.items, isUnfilteredHome);
     const cached=loadPublicOfflineCache();
-    if(cached?.listings.length){try{const status=await requestJson<{ids:number[]}>(`/api/offline/status?ids=${cached.listings.map(i=>i.id).join(',')}`);reconcilePublicIds(status.ids);}catch{/* Retain snapshots during a transient outage. */}}
+    if(cached?.listings.length){void requestJson<{ids:number[]}>(`/api/offline/status?ids=${cached.listings.map(i=>i.id).join(',')}`).then(status=>reconcilePublicIds(status.ids)).catch(()=>{/* Retain snapshots during a transient outage. */});}
     return res;
   } catch (err) {
     if (err instanceof ApiError && err.isOffline) {

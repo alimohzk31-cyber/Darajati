@@ -107,6 +107,7 @@ export function HeroSlider({
               src={slide.image_url}
               alt={slide.title}
               eager={idx === 0}
+              width={960}
               containerClassName="w-full h-full"
               className="object-cover object-center pointer-events-none"
             />

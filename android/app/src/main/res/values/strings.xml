@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">دراجتي</string>
+    <string name="connection_error">تعذر فتح دراجتي. اتصل بالإنترنت لفتح التطبيق أول مرة، أو حاول مجدداً.</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="no_handler">لا يوجد تطبيق مناسب لفتح هذا الرابط.</string>
+    <string name="choose_file">اختيار الصور أو الفيديو</string>
+</resources>

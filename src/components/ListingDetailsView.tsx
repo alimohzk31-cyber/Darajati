@@ -1,4 +1,4 @@
-import {mediaUrl} from '../utils/paths';
+import {mediaUrl,thumbnailUrl} from '../utils/paths';
 import { appPath } from '../utils/paths';
 import React, { useEffect, useRef, useState } from 'react';
 import {
@@ -149,6 +149,18 @@ export function ListingDetailsView({
   }, [orderedImages, listing.video_url]);
 
   const totalMedia = mediaItems.length;
+  useEffect(()=>{
+    if(!lightboxOpen)return;
+    const handleKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape')setLightboxOpen(false);
+      if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+        const images=mediaItems.map((item,index)=>item.type==='image'?index:-1).filter(index=>index>=0);
+        const position=images.indexOf(activeMediaIdx);
+        setActiveMediaIdx(images[(position+(event.key==='ArrowLeft'?1:images.length-1))%images.length]);setZoomed(false);
+      }
+    };
+    window.addEventListener('keydown',handleKey);return()=>window.removeEventListener('keydown',handleKey);
+  },[lightboxOpen,activeMediaIdx,mediaItems]);
 
   const getAuth = () => ({
     ownerToken: adminMode ? undefined : getOwnerTokenForListing(listing.id),
@@ -439,7 +451,8 @@ export function ListingDetailsView({
                         <ProgressiveImage
                           src={mediaUrl(media.url)}
                           alt={`${listing.title} - صورة ${idx + 1}`}
-                          eager={idx === 0}
+                          eager={Math.abs(idx-activeMediaIdx) <= 1}
+                          width={960}
                           containerClassName="w-full h-full"
                           className="object-cover"
                         />
@@ -451,6 +464,8 @@ export function ListingDetailsView({
                       </div>
                     ) : (
                       <video
+                        preload="none"
+                        playsInline
                         src={mediaUrl(media.url)}
                         controls
                         onError={() => setVideoErrored(true)}
@@ -521,6 +536,7 @@ export function ListingDetailsView({
                       <ProgressiveImage
                         src={mediaUrl(media.url)}
                         alt=""
+                        width={160}
                         containerClassName="w-full h-full"
                       />
                     ) : (
@@ -1022,7 +1038,7 @@ export function ListingDetailsView({
             onClick={() => setZoomed((z) => !z)}
           >
             <img
-              src={mediaUrl(mediaItems[activeMediaIdx].url)}
+              src={isOnline?mediaUrl(mediaItems[activeMediaIdx].url):thumbnailUrl(mediaItems[activeMediaIdx].url,960)}
               alt={listing.title}
               className={`transition-transform duration-200 select-none ${
                 zoomed

@@ -4,6 +4,8 @@ import 'dotenv/config';
 import { storage } from './server/storage.ts';
 import crypto from 'crypto';
 import express from 'express';
+import compression from 'compression';
+import {imageVariant} from './server/imageVariants.ts';
 import type { NextFunction, Request, Response } from 'express';
 import fs from 'fs';
 import multer from 'multer';
@@ -17,6 +19,7 @@ await initDatabase();
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
+app.use(compression());
 const PORT = Number(process.env.PORT || 3000);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.argv.includes('--production');
 const UPLOADS_ROOT = storage.uploadsDir;
@@ -70,15 +73,17 @@ app.get('/src/assets/images/:filename', asyncRoute(async (req, res) => {
         res.sendStatus(400);
         return;
     }
-    const bytes = await downloadMedia('src/assets/images/' + req.params.filename);
+    const localAsset = path.join(__dirname, IS_PRODUCTION ? '../dist/src/assets/images' : 'src/assets/images', req.params.filename);
+    const bytes = fs.existsSync(localAsset) ? await fs.promises.readFile(localAsset) : await downloadMedia('src/assets/images/' + req.params.filename);
     if (!bytes) {
         res.sendStatus(404);
         return;
     }
     res.setHeader('X-Darajati-Media-Scope', 'public');
     res.setHeader('Cache-Control', 'public,max-age=3600');
-    res.type(path.extname(req.params.filename));
-    res.send(bytes);
+    const width = Number(req.query.w);
+    if ([160,480,960].includes(width)) { res.type('webp');res.send(await imageVariant('src/'+req.params.filename,bytes,width)); }
+    else { res.type(path.extname(req.params.filename));res.send(bytes); }
 }));
 // ================= SECURITY HELPERS =================
 function getClientIp(req: Request): string {
@@ -439,7 +444,7 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
     }
     const relUrl = `/uploads/${kind}/${filename}`;
     // Check if file is referenced publicly by an active slider or category
-    const publicSliderOrCat = await db.prepare(`SELECT id FROM sliders WHERE image_url = ? AND is_active = 1 LIMIT 1`).get(relUrl) || await db.prepare(`SELECT id FROM categories WHERE image_url = ? LIMIT 1`).get(relUrl);
+    const publicSliderOrCat = await db.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM sliders WHERE image_url = ? AND is_active = 1) OR EXISTS (SELECT 1 FROM categories WHERE image_url = ?) OR EXISTS (SELECT 1 FROM media_assets m JOIN listings l ON l.id=m.listing_id WHERE m.filename=? AND m.kind=? AND l.status IN ('approved','sold'))`).get(relUrl,relUrl,filename,kind);
     let isPubliclyPublished = Boolean(publicSliderOrCat);
     let authorized = isPubliclyPublished;
     if (!authorized) {
@@ -525,6 +530,20 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
     if (!bytes) {
         res.status(404).json({ error: 'الملف غير موجود.' });
         return;
+    }
+    const width=Number(req.query.w);
+    if(kind==='images' && [160,480,960].includes(width)) {
+        res.type('webp');res.send(await imageVariant(relUrl,bytes,width));return;
+    }
+    // Support browser seeking without transferring a whole video for each range.
+    const range=req.headers.range;
+    if(kind==='videos') {
+        res.setHeader('Accept-Ranges','bytes');
+        if(range){const match=/^bytes=(\d*)-(\d*)$/.exec(range);let start=0,end=bytes.length-1;
+            if(match){if(!match[1])start=Math.max(0,bytes.length-Number(match[2]));else {start=Number(match[1]);if(match[2])end=Math.min(end,Number(match[2]));}}
+            if(!match||start>end||start>=bytes.length){res.status(416).setHeader('Content-Range',`bytes */${bytes.length}`);res.end();return;}
+            res.status(206).setHeader('Content-Range',`bytes ${start}-${end}/${bytes.length}`);res.send(bytes.subarray(start,end+1));return;
+        }
     }
     res.send(bytes);
 }));

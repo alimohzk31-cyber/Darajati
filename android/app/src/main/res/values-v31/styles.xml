@@ -1,0 +1,12 @@
+<resources>
+    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">#F96B11</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#0D2545</item>
+        <item name="android:navigationBarColor">#0D2545</item>
+        <item name="android:windowBackground">#F4F6F9</item>
+        <item name="android:windowSplashScreenBackground">#0D2545</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_round</item>
+        <item name="android:windowSplashScreenIconBackgroundColor">#0D2545</item>
+    </style>
+</resources>

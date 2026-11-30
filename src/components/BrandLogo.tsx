@@ -1,4 +1,4 @@
-import { mediaUrl } from '../utils/paths';
+import { mediaUrl, thumbnailUrl } from '../utils/paths';
 import React, { useEffect, useLayoutEffect, useState } from 'react';
 import { Bike, WifiOff } from 'lucide-react';
 import {
@@ -82,15 +82,19 @@ export function ProgressiveImage({
   className = '',
   containerClassName = '',
   eager = false,
+  width,
 }: {
   src?: string | null;
   alt: string;
   className?: string;
   containerClassName?: string;
   eager?: boolean;
+  width?: 160 | 480 | 960;
 }) {
   const [loaded, setLoaded] = useState(false);
   const [errored, setErrored] = useState(false);
+  const [useOriginal, setUseOriginal] = useState(false);
+  const [retry, setRetry] = useState(0);
   const [online, setOnline] = useState(() => getLastKnownServerOnline());
 
   useEffect(() => {
@@ -103,6 +107,7 @@ export function ProgressiveImage({
   useLayoutEffect(() => {
     setErrored(false);
     setLoaded(false);
+    setUseOriginal(false);
   }, [src]);
 
   useEffect(() => {
@@ -128,6 +133,7 @@ export function ProgressiveImage({
             <span className="text-[11px] font-medium px-2 text-center line-clamp-1">
               {alt}
             </span>
+            {src && <button type="button" className="text-[11px] underline mt-1" onClick={event=>{event.stopPropagation();setRetry(value=>value+1);setErrored(false);}}>إعادة تحميل الصورة</button>}
           </>
         )}
       </div>
@@ -143,13 +149,15 @@ export function ProgressiveImage({
         />
       )}
       <img
-        src={mediaUrl(src)}
+        key={retry}
+        src={width && !useOriginal ? thumbnailUrl(src,width) : mediaUrl(src)}
         alt={alt}
         loading={eager ? 'eager' : 'lazy'}
+        fetchPriority={eager ? 'high' : 'auto'}
         decoding="async"
         referrerPolicy="no-referrer"
         onLoad={() => setLoaded(true)}
-        onError={() => setErrored(true)}
+        onError={() => {if(width&&!useOriginal)setUseOriginal(true);else setErrored(true);}}
         className={`w-full h-full object-cover transition-opacity duration-300 ${
           loaded ? 'opacity-100' : 'opacity-0'
         } ${className}`}

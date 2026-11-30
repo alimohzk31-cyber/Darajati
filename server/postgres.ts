@@ -11,6 +11,7 @@ if(schema!=='public'&&process.env.NODE_ENV!=='test')throw new Error('Non-public 
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 5, options:`-c search_path=${schema}`,
   ssl: process.env.PGSSL === 'disable' && process.env.NODE_ENV === 'test' ? false : { rejectUnauthorized: true, ca: fs.readFileSync(process.env.SUPABASE_CA_PATH || 'supabase-root.crt','utf8') },
   connectionTimeoutMillis: 15000, idleTimeoutMillis: 30000, statement_timeout: 15000 });
+pool.on('error', () => console.error('Database idle connection lost; the pool will reconnect on the next request.'));
 
 // Keeps the existing parameterized repository queries while adapting the small
 // SQLite SQL dialect surface. No client-supplied SQL is accepted by this layer.

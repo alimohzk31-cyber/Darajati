@@ -25,4 +25,9 @@ export function cachePublicImages(urls:string[]){
  }).catch(()=>{});
  return mediaQueue;
 }
-export async function removeCachedImages(urls:string[]){if(!('caches'in window))return;const cache=await caches.open(MEDIA_CACHE);await Promise.all(urls.map(url=>cache.delete(new URL(url,location.origin).href)));}
+export async function removeCachedImages(urls:string[]){
+ if(!('caches'in window))return;
+ const cache=await caches.open(MEDIA_CACHE);
+ const paths=new Set(urls.map(url=>new URL(url,location.origin).pathname));
+ await Promise.all((await cache.keys()).filter(request=>paths.has(new URL(request.url).pathname)).map(request=>cache.delete(request)));
+}

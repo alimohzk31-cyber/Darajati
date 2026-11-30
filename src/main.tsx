@@ -6,7 +6,7 @@ import { initializeOfflineStore, purgeAdminAndSensitiveOfflineCaches } from './u
 
 // Purge any legacy or accidental admin / pending / rejected offline caches immediately
 await initializeOfflineStore();
-await purgeAdminAndSensitiveOfflineCaches();
+void purgeAdminAndSensitiveOfflineCaches();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({

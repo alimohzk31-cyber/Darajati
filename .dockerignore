@@ -20,3 +20,9 @@ dev-dist
 *.zip
 render.env
 railway.env
+android
+*.jks
+*.keystore
+*.p12
+*.apk
+*.aab

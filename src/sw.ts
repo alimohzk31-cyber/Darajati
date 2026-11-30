@@ -14,8 +14,10 @@ self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
 registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
-registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/\/(uploads\/images|src\/assets\/images)\//.test(url.pathname),async({request})=>{
+registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/\/(uploads\/images|src\/assets\/images)\//.test(url.pathname),async({request,event})=>{
  const cache=await caches.open(cacheName);
+ const cached=await cache.match(request);
+ const refresh=(async()=>{
  try{
   const response=await fetch(request);
   if(!response.ok){if(response.status>=500)return(await cache.match(request))||response;if(response.status===403||response.status===404)await cache.delete(request);return response;}
@@ -27,13 +29,16 @@ registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.locatio
      await cache.put(request,copy);let total=0;const keys=await cache.keys();
      for(let i=keys.length-1;i>=0;i--){const item=await cache.match(keys[i]);const size=item?Number(item.headers.get('Content-Length'))||(await item.arrayBuffer()).byteLength:0;total+=size;if(total>maxBytes||keys.length-i>maxEntries)await cache.delete(keys[i]);}
     }).catch(()=>{});
-    await writes;
+    event.waitUntil(writes);
    }
   }
   return response;
  }catch{
   const cached=await cache.match(request);return cached||new Response('',{status:503,statusText:'Image not saved for offline browsing'});
  }
+ })();
+ if(cached){event.waitUntil(refresh.then(()=>{}));return cached;}
+ return refresh;
 });
 registerRoute(({url})=>['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname),new CacheFirst({cacheName:'darajati-fonts-v2',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400})]}));
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();if(event.data?.type==='VERSION')event.ports[0]?.postMessage({version:'darajati-bounded-v3'});});
