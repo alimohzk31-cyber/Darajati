@@ -26,7 +26,7 @@ import android.widget.Toast;
 
 /** Uses the original HTTPS origin, so its Service Worker, IndexedDB and secure cookies stay intact. */
 public final class MainActivity extends ComponentActivity {
-    private static final String HOME = "https://darajati.up.railway.app/";
+    private static final String HOME = BuildConfig.APP_URL;
     private static final int PICK_FILES = 101;
     private WebView web;
     private FrameLayout root;
@@ -38,6 +38,7 @@ public final class MainActivity extends ComponentActivity {
     private boolean backPending;
 
     static boolean isTrusted(Uri uri) {
+        if (BuildConfig.DEBUG && "http://10.0.2.2:3002/".equals(HOME) && "http".equals(uri.getScheme()) && "10.0.2.2".equals(uri.getHost()) && uri.getPort() == 3002) return true;
         return "https".equalsIgnoreCase(uri.getScheme()) && (uri.getPort() == -1 || uri.getPort() == 443)
             && "darajati.up.railway.app".equalsIgnoreCase(uri.getHost());
     }

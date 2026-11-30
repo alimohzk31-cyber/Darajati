@@ -9,8 +9,9 @@ android {
         applicationId 'com.darajati.app'
         minSdk 26
         targetSdk 36
-        versionCode 6
-        versionName '1.0.5'
+        versionCode 7
+        versionName '1.0.6'
+        buildConfigField 'String', 'APP_URL', '"https://darajati.up.railway.app/"'
     }
     signingConfigs {
         release {
@@ -25,7 +26,12 @@ android {
     }
     buildTypes {
         release { signingConfig signingConfigs.release; minifyEnabled false; debuggable false }
-        debug { applicationIdSuffix '.debug'; versionNameSuffix '-debug' }
+        debug {
+            applicationIdSuffix '.debug'; versionNameSuffix '-debug'
+            if (System.getenv('DARAJATI_ANDROID_QA_URL') == 'http://10.0.2.2:3002/') {
+                buildConfigField 'String', 'APP_URL', '"http://10.0.2.2:3002/"'
+            }
+        }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     lint { abortOnError true; checkReleaseBuilds true }

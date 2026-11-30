@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {request} from 'playwright';
+import {base,apiFor,call,makeFixtures,cleanup,image,setup} from './test-admin-inline.mjs';
+await setup();
+const client=await request.newContext(),anonymous=await request.newContext();
+const api=await apiFor(client),anon={client:anonymous,csrf:''};
+const fixture=await makeFixtures(api,2),checks=[];
+const pass=name=>{checks.push(name);console.log('PASS: '+name);};
+const path=`/api/admin/listings/${fixture.items[0].id}`;
+try{
+ for(const [method,url,options] of [['patch',path,{data:{title:'unauthorized'}}],['delete',path,{}],['post','/api/admin/upload/images',{}],['post','/api/admin/upload/video',{}]])await call(anon,method,url,options,401);
+ pass('Unauthenticated editing, deletion and both admin upload routes are denied');
+ await call(api,'patch',path,{data:{title:'CSRF attack'},headers:{'X-CSRF-Token':'invalid'}},403);
+ await call(api,'patch',path,{data:{title:'Origin attack'},headers:{Origin:'https://example.invalid'}},403);
+ pass('Authenticated mutations reject invalid CSRF tokens and foreign origins');
+ const before=(await call(api,'get',path)).listing;
+ assert.ok(before.edit_version);
+ const updated=(await call(api,'patch',path,{data:{title:fixture.prefix+' SECURITY',id:999999,status:'rejected',created_at:'2000-01-01',published_at:'2000-01-01',expected_version:before.edit_version}})).listing;
+ for(const key of ['id','status','created_at','published_at'])assert.equal(updated[key],before[key]);
+ assert.notEqual(updated.edit_version,before.edit_version);
+ await call(api,'patch',path,{data:{title:'STALE DRAFT',expected_version:before.edit_version}},409);
+ assert.equal((await call(api,'get',path)).listing.title,updated.title);
+ pass('Identity, moderation and publication dates survive tampering; stale concurrent edits are rejected without writes');
+ await call(api,'patch',path,{data:{images:fixture.items[1].images}},403);
+ const foreign=await call(anon,'post','/api/upload/images',{multipart:{images:{name:'other-owner.jpg',mimeType:'image/jpeg',buffer:await image('#123abc')}}});
+ foreign.urls.forEach(url=>fixture.keys.add(url.slice(1)));
+ await call(api,'patch',path,{data:{images:[{url:foreign.urls[0],isCover:true}]}},403);
+ pass('Attachments from another listing or uploader cannot be reassigned');
+ for(const data of [{price_iqd:-1},{category_id:999999},{images:[{url:'https://example.invalid/a.jpg'}]},{video_url:'javascript:alert(1)'},{phone:'123'},{images:[...before.images,...before.images]}])await call(api,'patch',path,{data},400);
+ assert.equal((await call(api,'get',path)).listing.title,updated.title);
+ pass('Invalid fields, categories, media URLs and duplicate images are rejected atomically');
+ const own=await call(api,'post','/api/admin/upload/images',{multipart:{images:{name:'race.jpg',mimeType:'image/jpeg',buffer:await image('#987abc')}}});
+ own.urls.forEach(url=>fixture.keys.add(url.slice(1)));
+ const responses=await Promise.all(fixture.items.map(row=>client.patch(base+`/api/admin/listings/${row.id}`,{headers:{Origin:base,'X-Requested-With':'Darajati-Client','X-CSRF-Token':api.csrf},data:{images:[{url:own.urls[0],isCover:true}]}})));
+ assert.deepEqual(responses.map(r=>r.status()).sort(),[200,403]);
+ pass('Concurrent saves lock uploaded media: exactly one listing can acquire a new attachment');
+ fs.writeFileSync('.test-production/admin-inline-security-results.json',JSON.stringify({success:true,checks},null,2));
+}catch(error){fs.writeFileSync('.test-production/admin-inline-security-results.json',JSON.stringify({success:false,checks,error:error.message},null,2));throw error;}
+finally{await cleanup(api,fixture);await client.dispose();await anonymous.dispose();}

@@ -79,6 +79,7 @@ import {
   uploadImagesApi,
 } from '../utils/api';
 import { ProgressiveImage } from './BrandLogo';
+import {AdminListingEditor} from './AdminListingEditor';
 
 type AdminSection =
   | 'overview'
@@ -95,15 +96,30 @@ type AdminSection =
 export function AdminDashboard({
   onBackToApp,
   onDataChanged,
-  onInspectListing,
 }: {
   onBackToApp: () => void;
   onDataChanged: () => void;
-  onInspectListing: (listing: Listing) => void;
 }) {
   const [authChecking, setAuthChecking] = useState(true);
   const [adminUser, setAdminUser] = useState<string | null>(null);
 
+  const [editingListing,setEditingListing]=useState<Listing|null>(null);
+  const [editorDirty,setEditorDirty]=useState(false);
+  const [editorSaving,setEditorSaving]=useState(false);
+  const [editorSurface,setEditorSurface]=useState<string|null>(null);
+  const openInlineEditor=(item:Listing,surface:string)=>{
+    if(editorSaving)return;
+    if(editingListing?.id===item.id&&editorSurface===surface)return;
+    if(editorDirty&&!window.confirm('تجاهل التعديلات غير المحفوظة؟'))return;
+    setEditorDirty(false);setEditorSurface(surface);setEditingListing(item);
+  };
+  const handleInlineSaved=(updated:Listing)=>{
+    setListings(current=>current.map(item=>item.id===updated.id?updated:item));
+    setSearchResults(current=>current?{...current,listings:current.listings.map(item=>item.id===updated.id?updated:item)}:current);
+    setEditingListing(null);setEditorDirty(false);
+    notify('تم حفظ التعديلات.');
+    onDataChanged();
+  };
   // Navigation & Drawer
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -227,7 +243,7 @@ export function AdminDashboard({
         setKnownBrands(synRes.knownBrands || []);
         setAuditLogs(logs || []);
       } catch (err: any) {
-        if (err?.status === 401 || err?.status === 403 || err?.isOffline) {
+        if (err?.status === 401) {
           clearAdminCsrfToken();
           setAdminUser(null);
           onBackToApp();
@@ -255,7 +271,7 @@ export function AdminDashboard({
         const ov = await fetchAdminOverview(activityDays, true);
         setOverview(ov);
       } catch (err: any) {
-        if (err?.status === 401 || err?.status === 403 || err?.isOffline) {
+        if (err?.status === 401) {
           clearAdminCsrfToken();
           setAdminUser(null);
           onBackToApp();
@@ -682,6 +698,9 @@ export function AdminDashboard({
   ];
 
   const selectSection = (sec: AdminSection) => {
+    if(editorSaving)return;
+    if(editorDirty&&!window.confirm('تجاهل التعديلات غير المحفوظة؟'))return;
+    setEditingListing(null);setEditorDirty(false);
     setActiveSection(sec);
     setSidebarOpen(false);
     setSearchQuery('');
@@ -1069,9 +1088,10 @@ export function AdminDashboard({
                         <p className="text-xs font-bold text-slate-400">المنشورات</p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                           {searchResults.listings.map((item) => (
-                            <div
+                            <React.Fragment key={item.id}>
+<div data-admin-listing={item.id}
                               key={item.id}
-                              className="rounded-xl bg-[#0A1C42] border border-sky-400/20 p-3 flex items-center justify-between gap-3"
+                              className={`${editingListing?.id === item.id && editorSurface === 'search' ? "md:col-span-2" : ""} rounded-xl bg-[#0A1C42] border border-sky-400/20 p-3 flex items-center justify-between gap-3`}
                             >
                               <div className="min-w-0">
                                 <p className="text-sm font-bold text-white truncate">
@@ -1084,14 +1104,11 @@ export function AdminDashboard({
                                   </span>
                                 </p>
                               </div>
-                              <button
-                                type="button"
-                                onClick={() => onInspectListing(item)}
-                                className="h-8 px-3 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 text-xs font-bold shrink-0 cursor-pointer"
-                              >
-                                عرض
-                              </button>
+                              <button type="button" data-edit-listing={item.id} disabled={editorSaving} aria-expanded={editingListing?.id===item.id&&editorSurface==='search'} onClick={() => openInlineEditor(item,'search')} className="h-9 px-3 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"><Edit3 className="w-4 h-4" />تعديل</button>
+
                             </div>
+{editingListing?.id===item.id&&editorSurface==='search' && <AdminListingEditor key={`editor-${editorSurface}-${item.id}`} listing={editingListing} categories={categories} onSaved={handleInlineSaved} onCancel={() => {setEditingListing(null);setEditorDirty(false);}} onDirtyChange={setEditorDirty} onBusyChange={setEditorSaving}/>}
+</React.Fragment>
                           ))}
                         </div>
                       </div>
@@ -1239,7 +1256,7 @@ export function AdminDashboard({
                     <button
                       key={st.id}
                       type="button"
-                      onClick={() => setListingStatusFilter(st.id)}
+                      disabled={editorSaving} onClick={() => {if(!editorDirty||window.confirm("تجاهل التعديلات غير المحفوظة؟")){setEditingListing(null);setEditorDirty(false);setListingStatusFilter(st.id);}}}
                       className={`h-9 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
                         listingStatusFilter === st.id
                           ? 'bg-amber-400 text-[#051029]'
@@ -1270,9 +1287,10 @@ export function AdminDashboard({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {displayedListings.map((item) => (
-                    <div
+                    <React.Fragment key={item.id}>
+<div data-admin-listing={item.id}
                       key={item.id}
-                      className="rounded-2xl bg-[#071636] border border-sky-400/25 p-4 flex gap-3.5"
+                      className={`${editingListing?.id === item.id && editorSurface === 'listings' ? "md:col-span-2" : ""} rounded-2xl bg-[#071636] border border-sky-400/25 p-4 flex gap-3.5`}
                     >
                       <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 bg-[#040E24] border border-white/10">
                         <ProgressiveImage
@@ -1354,14 +1372,8 @@ export function AdminDashboard({
                               رفض
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => onInspectListing(item)}
-                            className="h-8 px-2.5 rounded-lg bg-white/10 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            معاينة
-                          </button>
+                          <button type="button" data-edit-listing={item.id} disabled={editorSaving} aria-expanded={editingListing?.id===item.id&&editorSurface==='listings'} onClick={() => openInlineEditor(item,'listings')} className="h-9 px-3 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"><Edit3 className="w-4 h-4" />تعديل</button>
+
                           <button
                             type="button"
                             onClick={() => handleDeleteListing(item.id)}
@@ -1373,6 +1385,8 @@ export function AdminDashboard({
                         </div>
                       </div>
                     </div>
+{editingListing?.id===item.id&&editorSurface==='listings' && <AdminListingEditor key={`editor-${editorSurface}-${item.id}`} listing={editingListing} categories={categories} onSaved={handleInlineSaved} onCancel={() => {setEditingListing(null);setEditorDirty(false);}} onDirtyChange={setEditorDirty} onBusyChange={setEditorSaving}/>}
+</React.Fragment>
                   ))}
                 </div>
               )}
@@ -1398,9 +1412,10 @@ export function AdminDashboard({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {pendingListingsList.map((item) => (
-                    <div
+                    <React.Fragment key={item.id}>
+<div data-admin-listing={item.id}
                       key={item.id}
-                      className="rounded-2xl bg-[#13163D]/85 border border-violet-400/40 p-4 flex gap-3.5"
+                      className={`${editingListing?.id === item.id && editorSurface === 'pending' ? "md:col-span-2" : ""} rounded-2xl bg-[#13163D]/85 border border-violet-400/40 p-4 flex gap-3.5`}
                     >
                       <div className="w-24 h-24 rounded-xl overflow-hidden shrink-0 bg-[#040E24]">
                         <ProgressiveImage
@@ -1448,16 +1463,13 @@ export function AdminDashboard({
                           >
                             رفض
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onInspectListing(item)}
-                            className="h-9 px-3 rounded-lg bg-white/10 text-white text-xs font-bold cursor-pointer"
-                          >
-                            التفاصيل
-                          </button>
+                          <button type="button" data-edit-listing={item.id} disabled={editorSaving} aria-expanded={editingListing?.id===item.id&&editorSurface==='pending'} onClick={() => openInlineEditor(item,'pending')} className="h-9 px-3 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"><Edit3 className="w-4 h-4" />تعديل</button>
+
                         </div>
                       </div>
                     </div>
+{editingListing?.id===item.id&&editorSurface==='pending' && <AdminListingEditor key={`editor-${editorSurface}-${item.id}`} listing={editingListing} categories={categories} onSaved={handleInlineSaved} onCancel={() => {setEditingListing(null);setEditorDirty(false);}} onDirtyChange={setEditorDirty} onBusyChange={setEditorSaving}/>}
+</React.Fragment>
                   ))}
                 </div>
               )}
@@ -1478,9 +1490,10 @@ export function AdminDashboard({
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
                   {rejectedListingsList.map((item) => (
-                    <div
+                    <React.Fragment key={item.id}>
+<div data-admin-listing={item.id}
                       key={item.id}
-                      className="rounded-2xl bg-[#071636] border border-red-400/30 p-4 flex gap-3.5"
+                      className={`${editingListing?.id === item.id && editorSurface === 'rejected' ? "md:col-span-2" : ""} rounded-2xl bg-[#071636] border border-red-400/30 p-4 flex gap-3.5`}
                     >
                       <div className="w-20 h-20 rounded-xl overflow-hidden shrink-0 bg-[#040E24]">
                         <ProgressiveImage
@@ -1502,7 +1515,8 @@ export function AdminDashboard({
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-2 mt-2">
-                          <button
+                          <button type="button" data-edit-listing={item.id} disabled={editorSaving} aria-expanded={editingListing?.id===item.id&&editorSurface==='rejected'} onClick={() => openInlineEditor(item,'rejected')} className="h-9 px-3 rounded-lg bg-amber-400/15 border border-amber-400/40 text-amber-200 text-xs font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"><Edit3 className="w-4 h-4" />تعديل</button>
+<button
                             type="button"
                             onClick={() =>
                               handleChangeListingStatus(item.id, 'approved')
@@ -1521,6 +1535,8 @@ export function AdminDashboard({
                         </div>
                       </div>
                     </div>
+{editingListing?.id===item.id&&editorSurface==='rejected' && <AdminListingEditor key={`editor-${editorSurface}-${item.id}`} listing={editingListing} categories={categories} onSaved={handleInlineSaved} onCancel={() => {setEditingListing(null);setEditorDirty(false);}} onDirtyChange={setEditorDirty} onBusyChange={setEditorSaving}/>}
+</React.Fragment>
                   ))}
                 </div>
               )}

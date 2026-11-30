@@ -17,7 +17,7 @@ const bundleCertificate=run('C:/Program Files/Eclipse Adoptium/jdk-21.0.12.101-h
 const bundleCert=bundleCertificate.match(/SHA256:\s*([A-F0-9:]+)/)[1].replaceAll(':','').toLowerCase();assert.equal(bundleCert,cert,'APK and AAB share the original release certificate');
 run(java,['-jar','.test-production/android-tools/bundletool.jar','validate','--bundle=release/android/Darajati.aab']);
 const badging=run('C:/Android/sdk/build-tools/35.0.0/aapt2.exe',['dump','badging','Darajati.apk'],out);
-assert.match(badging,/package: name='com\.darajati\.app' versionCode='6' versionName='1.0.5'/);assert.match(badging,/targetSdkVersion:'36'/);assert.doesNotMatch(badging,/application-debuggable/);
+assert.match(badging,/package: name='com\.darajati\.app' versionCode='7' versionName='1.0.6'/);assert.match(badging,/targetSdkVersion:'36'/);assert.doesNotMatch(badging,/application-debuggable/);
 const python=path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/python/python.exe');
 const scan=spawnSync(python,['-'],{cwd:root,encoding:'utf8',timeout:60000,input:`import zipfile,json,re,pathlib,hashlib
 root=pathlib.Path.cwd()

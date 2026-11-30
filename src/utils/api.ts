@@ -319,7 +319,7 @@ export async function compressImageFile(file: File): Promise<File> {
   });
 }
 
-export async function uploadImagesApi(files: File[]): Promise<string[]> {
+export async function uploadImagesApi(files: File[], options: {adminMode?: boolean} = {}): Promise<string[]> {
   if (files.length > 5) {
     throw new ApiError('يمكن إضافة خمس صور كحد أقصى.', 400);
   }
@@ -331,20 +331,20 @@ export async function uploadImagesApi(files: File[]): Promise<string[]> {
   for (const f of compressed) {
     formData.append('images', f);
   }
-  const data = await requestJson<{ urls: string[] }>('/api/upload/images', {
+  const data = await requestJson<{ urls: string[] }>(options.adminMode ? '/api/admin/upload/images' : '/api/upload/images', {
     method: 'POST',
     body: formData,
   });
   return data.urls;
 }
 
-export async function uploadVideoApi(file: File): Promise<string> {
+export async function uploadVideoApi(file: File, options: {adminMode?: boolean} = {}): Promise<string> {
   if (!(await checkServerReachable())) {
     throw new ApiError('إضافة دراجة تحتاج اتصالًا بالإنترنت', 0, undefined, true);
   }
   const formData = new FormData();
   formData.append('video', file);
-  const data = await requestJson<{ url: string }>('/api/upload/video', {
+  const data = await requestJson<{ url: string }>(options.adminMode ? '/api/admin/upload/video' : '/api/upload/video', {
     method: 'POST',
     body: formData,
   });

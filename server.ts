@@ -1,3 +1,4 @@
+import {editAdminListing} from './server/adminListingEditor.ts';
 import { asyncRoute } from './server/routes.ts';
 import { uploadMedia, downloadMedia, uploadCallback } from './server/media.ts';
 import 'dotenv/config';
@@ -560,6 +561,7 @@ function formatListingRow(row: any) {
         images = [];
     }
     return {
+        ...(row.edit_version ? {edit_version: row.edit_version} : {}),
         id: row.id,
         title: row.title,
         brand: row.brand || '',
@@ -599,7 +601,7 @@ function normalizePhoneServer(input: string): string {
     return out;
 }
 // Upload endpoints (with rate limit, magic-byte inspection, restrictive permissions & private asset tracking)
-app.post('/api/upload/images', (req, res) => {
+const handleImageUpload: express.RequestHandler = (req, res) => {
     if (!verifySameOrigin(req)) {
         res.status(403).json({ error: 'مصدر الطلب غير مصرح به.' });
         return;
@@ -655,8 +657,10 @@ app.post('/api/upload/images', (req, res) => {
             urls: files.map((f) => `/uploads/images/${f.filename}`),
         });
     }, res));
-});
-app.post('/api/upload/video', (req, res) => {
+};
+app.post('/api/upload/images',handleImageUpload);
+app.post('/api/admin/upload/images',asyncRoute(requireAdmin),handleImageUpload);
+const handleVideoUpload: express.RequestHandler = (req, res) => {
     if (!verifySameOrigin(req)) {
         res.status(403).json({ error: 'مصدر الطلب غير مصرح به.' });
         return;
@@ -698,7 +702,9 @@ app.post('/api/upload/video', (req, res) => {
         await db.prepare(`INSERT OR REPLACE INTO media_assets (filename, kind, upload_token_hash, listing_id) VALUES (?, 'videos', ?, NULL)`).run(file.filename, sha256(ownerSid));
         res.json({ url: `/uploads/videos/${file.filename}` });
     }, res));
-});
+};
+app.post('/api/upload/video',handleVideoUpload);
+app.post('/api/admin/upload/video',asyncRoute(requireAdmin),handleVideoUpload);
 // Live Connectivity Health Check (uncached)
 app.get('/api/offline/status', asyncRoute(async (req, res) => { res.setHeader('Cache-Control', 'no-store'); const ids = String(req.query.ids || '').split(',').map(Number).filter(n => Number.isSafeInteger(n) && n > 0).slice(0, 150); if (!ids.length) {
     res.json({ ids: [] });
@@ -1365,7 +1371,7 @@ app.get('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (r
         return;
     }
     const row = await db
-        .prepare(`SELECT l.*, c.name_ar as category_name, c.slug as category_slug, c.is_parts_or_accessories
+        .prepare(`SELECT l.*, l.xmin::text AS edit_version, c.name_ar as category_name, c.slug as category_slug, c.is_parts_or_accessories
        FROM listings l JOIN categories c ON c.id = l.category_id WHERE l.id = ?`)
         .get(id) as any;
     if (!row) {
@@ -1374,28 +1380,11 @@ app.get('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (r
     }
     res.json({ listing: formatListingRow(row), isOwner: true });
 }));
-app.patch('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
-    const id = Number(req.params.id);
-    const row = await db.prepare(`SELECT * FROM listings WHERE id = ?`).get(id) as any;
-    if (!Number.isInteger(id) || id <= 0 || !row) {
-        res.status(404).json({ error: 'المنشور غير موجود.' });
-        return;
-    }
-    const body = req.body || {};
-    const price = body.price_iqd !== undefined ? Number(body.price_iqd) : row.price_iqd;
-    const title = body.title !== undefined ? String(body.title).trim().slice(0, 120) : row.title;
-    const description = body.description !== undefined ? String(body.description).trim().slice(0, 3000) : row.description;
-    const phone = body.phone !== undefined ? normalizePhoneServer(body.phone) : row.phone;
-    if (title.length < 3 || !Number.isInteger(price) || price < 1 || description.length < 10 || !/^07[3-9]\d{8}$/.test(phone)) {
-        res.status(400).json({ error: 'يرجى التحقق من صحة البيانات المدخلة.' });
-        return;
-    }
-    const status = ['pending', 'approved', 'sold', 'rejected'].includes(String(body.status || '')) ? String(body.status) : row.status;
-    await db.prepare(`UPDATE listings SET title=?, brand=?, price_iqd=?, negotiable=?, area=?, governorate=?, description=?, keywords=?, model_year=?, engine_cc=?, motor_watts=?, condition=?, phone=?, status=?, updated_at=datetime('now') WHERE id=?`)
-        .run(title, body.brand !== undefined ? String(body.brand).trim().slice(0, 80) : row.brand, price, body.negotiable !== undefined ? (body.negotiable ? 1 : 0) : row.negotiable, body.area !== undefined ? String(body.area).trim().slice(0, 80) : row.area, body.governorate !== undefined ? String(body.governorate).trim().slice(0, 60) : row.governorate, description, body.keywords !== undefined ? String(body.keywords).trim().slice(0, 300) : row.keywords, body.model_year !== undefined ? (body.model_year ? Number(body.model_year) : null) : row.model_year, body.engine_cc !== undefined ? (body.engine_cc ? Number(body.engine_cc) : null) : row.engine_cc, body.motor_watts !== undefined ? (body.motor_watts ? Number(body.motor_watts) : null) : row.motor_watts, body.condition === 'new' || body.condition === 'used' ? body.condition : row.condition, phone, status, id);
-    await logAudit('listing_updated', 'admin', getClientIp(req), 'listing', String(id));
-    const updated = await db.prepare(`SELECT l.*, c.name_ar as category_name, c.slug as category_slug, c.is_parts_or_accessories FROM listings l JOIN categories c ON c.id=l.category_id WHERE l.id=?`).get(id);
-    res.json({ listing: formatListingRow(updated) });
+app.patch('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (req,res)=>{
+ const result=await editAdminListing(Number(req.params.id),req.body||{},getOwnerCookieHash(req),sanitizeMediaUrl,normalizePhoneServer);
+ if(result.ok===false){res.status(result.status).json({error:result.error});return;}
+ await logAudit('listing_updated','admin',getClientIp(req),'listing',String(req.params.id));
+ res.json({listing:formatListingRow(result.row)});
 }));
 app.delete('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
     const id = Number(req.params.id);

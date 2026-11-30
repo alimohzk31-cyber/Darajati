@@ -498,13 +498,13 @@ export default function App() {
     setAddModalOpen(true);
   }, [isOnline, showTransientNotice]);
 
-  const navigateHome = () => {
+  const navigateHome = useCallback(() => {
     if (appRoute() !== '/' || window.location.search) {
       window.history.pushState({}, '', appPath('/'));
     }
     setRoute({ type: 'tab', tab: 'home' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
+  }, []);
 
   const navigateCategories = () => {
     if (appRoute() !== '/' || window.location.search) {
@@ -724,11 +724,6 @@ export default function App() {
           onDataChanged={() => {
             loadBootData();
             loadListings();
-          }}
-          onInspectListing={(item) => {
-            setDetailListing(item);
-            setDetailIsOwner(true);
-            openListingDetail(item.id, true, true);
           }}
         />
       </Suspense>

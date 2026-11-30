@@ -38,6 +38,7 @@ export interface ListingImage {
 }
 
 export interface Listing {
+  edit_version?: string;
   id: number;
   title: string;
   brand: string;

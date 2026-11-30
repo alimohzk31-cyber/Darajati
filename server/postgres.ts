@@ -29,19 +29,28 @@ export function postgresSql(source: string): string {
  if(ignore) out+=' ON CONFLICT DO NOTHING';
  return out;
 }
-export const db = {
+function repository(executor: Pick<pg.Pool, 'query'>) { return {
  prepare(source: string) {
   const sql=postgresSql(source);
   return {
-   async all(...values: any[]): Promise<any[]> { return (await pool.query(sql,values)).rows; },
-   async get(...values: any[]): Promise<any> { return (await pool.query(sql,values)).rows[0]; },
+   async all(...values: any[]): Promise<any[]> { return (await executor.query(sql,values)).rows; },
+   async get(...values: any[]): Promise<any> { return (await executor.query(sql,values)).rows[0]; },
    async run(...values: any[]): Promise<{changes:number;lastInsertRowid:number|null}> {
     const table=/^INSERT INTO\s+(\w+)/i.exec(sql)?.[1];
     const hasId=table && ['categories','listings','search_synonyms','sliders','reports','admin_users','admin_audit_logs','site_visits','admin_notifications'].includes(table);
-    const result=await pool.query(sql+(hasId?' RETURNING id':''),values);
+    const result=await executor.query(sql+(hasId?' RETURNING id':''),values);
     return {changes:result.rowCount||0,lastInsertRowid:result.rows[0]?.id??null};
    },
   };
+ },
+}; }
+export const db = {
+ ...repository(pool),
+ async transaction<T>(work: (tx: ReturnType<typeof repository>) => Promise<T>): Promise<T> {
+  const client=await pool.connect();
+  try {await client.query('BEGIN');const result=await work(repository(client));await client.query('COMMIT');return result;}
+  catch(error){await client.query('ROLLBACK');throw error;}
+  finally{client.release();}
  },
  async close(){await pool.end();},
 };
