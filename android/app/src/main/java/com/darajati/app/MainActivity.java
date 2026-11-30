@@ -35,6 +35,7 @@ public final class MainActivity extends ComponentActivity {
     private View video;
     private WebChromeClient.CustomViewCallback videoCallback;
     private boolean mainFrameFailed;
+    private boolean backPending;
 
     static boolean isTrusted(Uri uri) {
         return "https".equalsIgnoreCase(uri.getScheme()) && (uri.getPort() == -1 || uri.getPort() == 443)
@@ -131,6 +132,8 @@ public final class MainActivity extends ComponentActivity {
     private void goBack() {
         if(video!=null){closeVideo();return;}
         if(!isTrusted(Uri.parse(web.getUrl()==null?"":web.getUrl()))){backInHistory();return;}
+        if(backPending)return;
+        backPending=true;
         // The existing React category tabs and dialogs use state rather than browser history.
         // Activate their original accessible Back/Close controls; do not change the website.
         web.evaluateJavascript("""
@@ -150,7 +153,10 @@ public final class MainActivity extends ComponentActivity {
                 }
                 return false;
             })()
-            """, handled -> { if(!"true".equals(handled)) backInHistory(); });
+            """, handled -> {
+                web.postDelayed(() -> backPending=false,250);
+                if(!"true".equals(handled)) backInHistory();
+            });
     }
     private void backInHistory() { if(web.canGoBack())web.goBack();else finish(); }
     @Override protected void onActivityResult(int request,int result,Intent data){
