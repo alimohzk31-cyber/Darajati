@@ -15,6 +15,12 @@ try {
   await page.waitForTimeout(3000);t=Date.now();await page.reload({waitUntil:'commit',timeout:120000});await page.waitForSelector('article',{timeout:120000});row.savedHomeMs=Date.now()-t;
   t=Date.now();await page.locator('article').first().click();await page.waitForSelector('button[aria-label="تكبير الصورة"]',{timeout:120000});row.detailMs=Date.now()-t;
   await page.waitForTimeout(3000);row.imageElements=await page.locator('img').evaluateAll(imgs=>imgs.map(i=>({url:i.currentSrc,loaded:i.complete&&i.naturalWidth>0})));
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
+  await page.waitForTimeout(1500);
+  await page.goto(base,{waitUntil:'domcontentloaded',timeout:120000});await page.waitForSelector('article');
+  t=Date.now();await page.reload({waitUntil:'commit',timeout:120000});await page.waitForSelector('article');row.readySavedHomeMs=Date.now()-t;
+  row.resources=await page.evaluate(()=>performance.getEntriesByType('resource').map(r=>({name:new URL(r.name).pathname,duration:Math.round(r.duration),transferSize:r.transferSize})).sort((a,b)=>b.duration-a.duration).slice(0,12));
   report.profiles.push(row);console.log(JSON.stringify(row));await context.close();
  }
 } finally {await browser.close();fs.mkdirSync('.test-production',{recursive:true});fs.writeFileSync(`.test-production/performance-${label}.json`,JSON.stringify(report,null,2));}

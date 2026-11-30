@@ -1,4 +1,4 @@
-import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline} from './utils/offlineStore';
+import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline,runOfflineSmartSearch} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -368,12 +368,14 @@ export default function App() {
   const effectiveCategoryId =
     route.type === 'category_detail' ? route.category.id : filterCategoryId;
 
+  const listingsRequestVersion=useRef(0);
   const loadListings = useCallback(async () => {
     if (route.type === 'admin' || route.type === 'listing_detail') return;
+    const version=++listingsRequestVersion.current;
     setLoadingListings(!hasSavedOfflineBrowseData());
     setListingsError(null);
     try {
-      const res = await fetchSmartSearch({
+      const query = {
         q: debouncedSearch,
         governorate,
         categoryId: effectiveCategoryId,
@@ -384,16 +386,21 @@ export default function App() {
         ignoredChips,
         condition: filterCondition,
         brand: filterBrand,
-      });
+      };
+      if(hasSavedOfflineBrowseData()){
+        const saved=runOfflineSmartSearch(query);setListings(saved.items);setNearResults(saved.nearResults||[]);
+      }
+      const res = await fetchSmartSearch(query);
+      if(version!==listingsRequestVersion.current)return;
       setListings(res.items);
       setNearResults(res.nearResults || []);
       setSmartChips(res.chips || []);
       setSmartConflicts(res.conflicts || []);
       setSmartClarifications(res.clarifications || []);
     } catch (err: any) {
-      setListingsError(err?.message || 'تعذر الاتصال بالخادم لتحميل الدراجات.');
+      if(version===listingsRequestVersion.current)setListingsError(err?.message || 'تعذر الاتصال بالخادم لتحميل الدراجات.');
     } finally {
-      setLoadingListings(false);
+      if(version===listingsRequestVersion.current)setLoadingListings(false);
     }
   }, [
     route.type,
@@ -1853,8 +1860,9 @@ export default function App() {
               ) : (
                 /* Listings Grid */
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
-                  {listings.map((item) => (
+                  {listings.map((item,index) => (
                     <ListingCard
+                      eager={index<2}
                       key={item.id}
                       listing={item}
                       isFavorite={favorites.includes(item.id)}

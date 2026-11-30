@@ -1,6 +1,6 @@
 # Darajati Android
 
-Android-only package: `com.darajati.app`, version `1.0.0` (versionCode `1`), minimum Android 8.0 / API 26, target API 36.
+Android-only package: `com.darajati.app`, version `1.0.1` (versionCode `2`), minimum Android 8.0 / API 26, target API 36.
 
 This native Android container opens the existing HTTPS application at https://darajati.up.railway.app/. The web app, Railway API and existing Supabase database remain authoritative. No database key, admin credential, environment file or server code is bundled. This is not an iOS or Capacitor build.
 

@@ -8,11 +8,13 @@ export function ListingCard({
   isFavorite,
   onToggleFavorite,
   onSelect,
+  eager = false,
 }: {
   listing: Listing;
   isFavorite: boolean;
   onToggleFavorite: (id: number) => void;
   onSelect: (listing: Listing) => void;
+  eager?: boolean;
 }) {
   const coverImage =
     listing.images.find((img) => img.isCover)?.url || listing.images[0]?.url;
@@ -35,6 +37,7 @@ export function ListingCard({
         <ProgressiveImage
           src={coverImage}
           width={480}
+          eager={eager}
           alt={listing.title}
           containerClassName="w-full h-full"
           className="group-hover:scale-[1.03] transition-transform duration-300"

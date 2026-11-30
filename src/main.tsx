@@ -10,7 +10,7 @@ void purgeAdminAndSensitiveOfflineCaches();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   registerSW({
-    immediate: true,
+    immediate: false,
     async onRegisteredSW() {
       purgeAdminAndSensitiveOfflineCaches();
     },
