@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import sharp from 'sharp';
 import {chromium} from 'playwright';
 const base=process.env.TEST_BASE_URL||'http://localhost:3002';
-const report={version:'1.0.4',base,checks:[],errors:[]};
+const report={version:JSON.parse(fs.readFileSync('package.json','utf8')).version,base,checks:[],errors:[]};
 const pass=message=>{report.checks.push(message);console.log('PASS: '+message);};
 let browser;
 try {
