@@ -1,5 +1,5 @@
+import './utils/installation';
 import { createRoot } from 'react-dom/client';
-import { registerSW } from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 import { initializeOfflineStore, purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
@@ -10,12 +10,18 @@ void purgeAdminAndSensitiveOfflineCaches();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const register = () => {
-  registerSW({
-    immediate: true,
-    async onRegisteredSW() {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`,{scope:import.meta.env.BASE_URL,updateViaCache:'none'}).then(registration=>{
       purgeAdminAndSensitiveOfflineCaches();
-    },
-  });
+      if(!registration)return;
+      let lastCheck=0;
+      const check=()=>{
+        if(!navigator.onLine||document.visibilityState==='hidden'||Date.now()-lastCheck<60000)return;
+        lastCheck=Date.now();void registration.update().catch(()=>{});
+      };
+      window.addEventListener('online',check);window.addEventListener('focus',check);
+      document.addEventListener('visibilitychange',check);
+      window.setInterval(check,60*60*1000);check();
+  }).catch(()=>{/* An offline launch keeps the existing worker and data. */});
   };
   if(navigator.serviceWorker.controller)window.setTimeout(register,1500);
   else {

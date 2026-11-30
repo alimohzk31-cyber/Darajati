@@ -1932,7 +1932,10 @@ async function startServer() {
         const distDir = path.resolve(process.cwd(), 'dist');
         if (!fs.existsSync(path.join(distDir, 'index.html')))
             throw new Error('Run npm run build first.');
-        app.use(express.static(distDir));
+        app.use(express.static(distDir,{setHeaders(res,file){
+            if(file.endsWith('sw.js')||file.endsWith('manifest.webmanifest')||file.endsWith('index.html'))res.setHeader('Cache-Control','no-cache, max-age=0, must-revalidate');
+            if(file.endsWith('sw.js'))res.setHeader('Service-Worker-Allowed','/');
+        }}));
         app.get('*', (_req, res) => {
             res.sendFile(path.join(distDir, 'index.html'));
         });

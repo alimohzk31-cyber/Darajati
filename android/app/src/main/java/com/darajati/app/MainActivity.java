@@ -57,6 +57,7 @@ public final class MainActivity extends ComponentActivity {
         web.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG);
         WebSettings s = web.getSettings();
+        s.setUserAgentString(s.getUserAgentString()+" DarajatiAndroid/"+BuildConfig.VERSION_NAME);
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);

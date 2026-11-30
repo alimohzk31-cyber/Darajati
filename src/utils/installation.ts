@@ -1,0 +1,63 @@
+// Start before React/offline-store initialization so an early browser event is not lost.
+export interface InstallPrompt extends Event {
+ prompt:()=>Promise<void>;
+ userChoice:Promise<{outcome:'accepted'|'dismissed';platform:string}>;
+}
+type RelatedApp={platform?:string;id?:string;url?:string};
+const installedKey='darajati-install-confirmed-v1',dismissedKey='darajati-install-dismissed-until-v1';
+const modes=['standalone','fullscreen','minimal-ui','window-controls-overlay'];
+const listeners=new Set<()=>void>();
+const read=(key:string)=>{try{return localStorage.getItem(key);}catch{return null;}};
+const write=(key:string,value:string|null)=>{try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}catch{/* Storage may be unavailable in private mode. */}};
+export function installedLaunch(){
+ return modes.some(mode=>matchMedia(`(display-mode: ${mode})`).matches)||(navigator as Navigator&{standalone?:boolean}).standalone===true||/DarajatiAndroid\/|;\s*wv[);]/i.test(navigator.userAgent);
+}
+let confirmed=installedLaunch(),related=false,accepted=false;
+if(confirmed)write(installedKey,'1');
+let snapshot={installed:confirmed||read(installedKey)==='1',prompt:null as InstallPrompt|null,checking:true};
+function publish(){snapshot={...snapshot,installed:confirmed||related||accepted||read(installedKey)==='1'};if(snapshot.installed)snapshot.prompt=null;listeners.forEach(fn=>fn());}
+function confirm(){confirmed=true;write(installedKey,'1');write(dismissedKey,null);publish();}
+let relatedCheck:Promise<void>|undefined;
+function checkRelated(){
+ if(relatedCheck)return relatedCheck;
+ const method=(navigator as Navigator&{getInstalledRelatedApps?:()=>Promise<RelatedApp[]>}).getInstalledRelatedApps;
+ relatedCheck=(async()=>{
+  await Promise.resolve(); // Assign the shared promise before a no-API check can finish.
+  try{
+   if(method){
+    const apps=await Promise.race([method.call(navigator),new Promise<RelatedApp[]>((_,reject)=>setTimeout(()=>reject(Error('Detection timeout')),2500))]);
+    related=apps.some(app=>app.platform==='play'&&app.id==='com.darajati.app'||app.platform==='webapp'&&(app.id===new URL(import.meta.env.BASE_URL,location.origin).href||app.url===new URL('manifest.webmanifest',new URL(import.meta.env.BASE_URL,location.origin)).href));
+    if(related)write(installedKey,'1');
+   }
+  }catch{/* An unsupported detector is not proof of installation or removal. */}
+  finally{snapshot={...snapshot,checking:false};publish();relatedCheck=undefined;}
+ })();return relatedCheck;
+}
+window.addEventListener('beforeinstallprompt',event=>{
+ event.preventDefault();
+ void(async()=>{
+  await checkRelated();
+  if(installedLaunch()||confirmed||related||accepted)return;
+  // A fresh browser installability event can correct a stale hint after uninstall.
+  write(installedKey,null);
+  snapshot={...snapshot,prompt:Number(read(dismissedKey)||0)>Date.now()?null:event as InstallPrompt};publish();
+ })();
+});
+window.addEventListener('appinstalled',confirm);
+const refresh=()=>{if(installedLaunch())confirm();void checkRelated();};
+modes.forEach(mode=>matchMedia(`(display-mode: ${mode})`).addEventListener('change',refresh));
+window.addEventListener('pageshow',refresh);window.addEventListener('focus',refresh);
+window.addEventListener('storage',event=>{if(event.key===installedKey||event.key===dismissedKey)publish();});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+void checkRelated();
+export const subscribeInstallation=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};};
+export const getInstallation=()=>snapshot;
+export async function requestInstallation(){
+ const prompt=snapshot.prompt;if(!prompt||snapshot.installed)return;
+ snapshot={...snapshot,prompt:null};publish();
+ try{
+  await prompt.prompt();const choice=await prompt.userChoice;
+  if(choice.outcome==='accepted')accepted=true;
+  else write(dismissedKey,String(Date.now()+7*86400000));
+ }finally{publish();}
+}

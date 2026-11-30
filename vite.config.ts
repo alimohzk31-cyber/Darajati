@@ -20,6 +20,7 @@ export default defineConfig(({command, mode}) => {
       react(),
       tailwindcss(),
       VitePWA({
+        injectRegister:false,
         registerType: 'autoUpdate',
         strategies:'injectManifest',srcDir:'src',filename:'sw.ts',
         includeManifestIcons: false,
@@ -35,6 +36,11 @@ export default defineConfig(({command, mode}) => {
           lang: 'ar',
           start_url: base,
           scope: base,
+          prefer_related_applications: false,
+          related_applications: [
+            {platform:'webapp',url:`${base}manifest.webmanifest`,id:`https://darajati.up.railway.app${base}`},
+            {platform:'play',id:'com.darajati.app',url:'https://github.com/alimohzk31-cyber/Darajati/releases/latest'},
+          ],
           icons: [
             { src: `pwa-192x192.png?v=${iconVersion}`, sizes: '192x192', type: 'image/png', purpose: 'any' },
             { src: `pwa-512x512.png?v=${iconVersion}`, sizes: '512x512', type: 'image/png', purpose: 'any' },

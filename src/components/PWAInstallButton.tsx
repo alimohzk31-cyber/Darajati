@@ -1,62 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Download, X } from 'lucide-react';
-
-interface BeforeInstallPromptEvent extends Event {
-  prompt: () => Promise<void>;
-  userChoice: Promise<{ outcome: 'accepted' | 'dismissed'; platform: string }>;
-}
+import {getInstallation,subscribeInstallation,requestInstallation} from '../utils/installation';
 
 export function PWAInstallButton() {
-  const [deferredPrompt, setDeferredPrompt] =
-    useState<BeforeInstallPromptEvent | null>(null);
-  const [isInstalled, setIsInstalled] = useState(false);
-  const [isIOS, setIsIOS] = useState(false);
-  const [showIOSGuide, setShowIOSGuide] = useState(false);
-
-  useEffect(() => {
-    const displayMode = window.matchMedia('(display-mode: standalone)');
-    const isStandalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone ===
-        true;
-    setIsInstalled(isStandalone || /; wv\)/i.test(navigator.userAgent));
-    const onDisplayMode = () => setIsInstalled(displayMode.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
-    displayMode.addEventListener('change', onDisplayMode);
-    const relatedApps = (navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
-    if (relatedApps) relatedApps.call(navigator).then(apps => { if (apps.length) setIsInstalled(true); }).catch(() => {});
-
-    const ua = window.navigator.userAgent.toLowerCase();
-    setIsIOS(/iphone|ipad|ipod/.test(ua));
-
-    const onBeforeInstall = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
-    };
-    const onInstalled = () => {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    };
-
-    window.addEventListener('beforeinstallprompt', onBeforeInstall);
-    window.addEventListener('appinstalled', onInstalled);
-    return () => {
-      displayMode.removeEventListener('change', onDisplayMode);
-      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
-      window.removeEventListener('appinstalled', onInstalled);
-    };
-  }, []);
-
-  if (isInstalled) return null;
-
-  const handleInstall = async () => {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === 'accepted') {
-      setIsInstalled(true);
-      setDeferredPrompt(null);
-    }
-  };
+  const {installed:isInstalled,prompt:deferredPrompt,checking}=useSyncExternalStore(subscribeInstallation,getInstallation);
+  const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  const [showIOSGuide,setShowIOSGuide]=useState(false);
+  useEffect(()=>{if(isInstalled)setShowIOSGuide(false);},[isInstalled]);
+  if(isInstalled||checking)return null;
+  const handleInstall=()=>{void requestInstallation().catch(()=>{});};
 
   if (deferredPrompt) {
     return (
