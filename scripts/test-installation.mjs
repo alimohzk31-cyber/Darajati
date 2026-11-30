@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import http from 'node:http';
+import {gzipSync} from 'node:zlib';
 import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 const base='http://localhost:3010';
@@ -19,7 +20,9 @@ export const server=http.createServer((req,res)=>{
  const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png','.webp':'image/webp','.webmanifest':'application/manifest+json'};
  res.setHeader('Content-Type',types[path.extname(file)]||'application/octet-stream');res.setHeader('Cache-Control','no-cache');
  if(url.pathname==='/manifest.webmanifest'){const manifest=JSON.parse(fs.readFileSync(file));manifest.related_applications.find(a=>a.platform==='webapp').id=base+'/';return res.end(JSON.stringify(manifest));} // Map only the deployment origin for local installation tests.
- const bytes=fs.readFileSync(file);res.end(url.pathname==='/sw.js'?Buffer.concat([bytes,Buffer.from(`\n// installation-update-test-${revision}\n`)]):bytes);
+ const bytes=fs.readFileSync(file);const body=url.pathname==='/sw.js'?Buffer.concat([bytes,Buffer.from(`\n// installation-update-test-${revision}\n`)]):bytes;
+ if(/gzip/.test(req.headers['accept-encoding']||'')&&/\.(js|css|html)$/.test(file)){res.setHeader('Content-Encoding','gzip');res.setHeader('Vary','Accept-Encoding');return res.end(gzipSync(body));} // Match production Express compression for bandwidth tests.
+ res.end(body);
 });
 // No Supabase connection, authentication or production mutations in this suite.
 export async function start(){await new Promise(resolve=>server.listen(3010,'0.0.0.0',resolve));}

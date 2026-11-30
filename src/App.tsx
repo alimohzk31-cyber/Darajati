@@ -59,7 +59,8 @@ import { ListingCard } from './components/ListingCard';
 import { BottomNav } from './components/BottomNav';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
-const AdminDashboard = React.lazy(() => import('./components/AdminDashboard'));
+const loadAdminDashboard=()=>import('./components/AdminDashboard');
+const AdminDashboard = React.lazy(loadAdminDashboard);
 const LazyAddListingModal = React.lazy(() => import('./components/AddListingModal').then(module=>({default:module.AddListingModal})));
 function AddListingModal(props: React.ComponentProps<typeof LazyAddListingModal>) {
  return props.isOpen ? <Suspense fallback={null}><LazyAddListingModal {...props}/></Suspense> : null;
@@ -96,6 +97,7 @@ export default function App() {
     null
   );
   const wasOnlineRef = useRef<boolean>(isOnline);
+  const adminPublicDataDirty=useRef(false);
   const offlineNoticeTimerRef = useRef<number | null>(null);
 
   // Core data
@@ -365,6 +367,9 @@ export default function App() {
   useEffect(() => {
     loadBootData();
   }, [loadBootData]);
+  useEffect(()=>{
+    if(route.type!=='admin'&&adminPublicDataDirty.current){adminPublicDataDirty.current=false;void loadBootData();}
+  },[route.type,loadBootData]);
 
   // Active category ID depends on route (home vs category detail)
   const effectiveCategoryId =
@@ -624,9 +629,11 @@ export default function App() {
       now,
     ];
     brandClicksRef.current = recent;
+    if(recent.length===1)void loadAdminDashboard().catch(()=>{});
 
     if (recent.length >= 3) {
       brandClicksRef.current = [];
+      void loadAdminDashboard().catch(()=>{});
       setAdminPinOpen(true);
       setAdminPinValue('');
       setAdminPinError(null);
@@ -656,7 +663,7 @@ export default function App() {
       window.clearTimeout(pinVerifyTimerRef.current);
       pinVerifyTimerRef.current = null;
     }
-    if (!isOnline || !(await checkServerReachable())) {
+    if (!navigator.onLine) {
       setAdminPinOpen(false);
       setAdminPinValue('');
       setAdminPinError(null);
@@ -722,8 +729,7 @@ export default function App() {
         <AdminDashboard
           onBackToApp={navigateHome}
           onDataChanged={() => {
-            loadBootData();
-            loadListings();
+            adminPublicDataDirty.current=true;
           }}
         />
       </Suspense>

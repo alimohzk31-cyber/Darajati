@@ -1,3 +1,4 @@
+import {adminOverview} from './server/adminOverview.ts';
 import {editAdminListing} from './server/adminListingEditor.ts';
 import { asyncRoute } from './server/routes.ts';
 import { uploadMedia, downloadMedia, uploadCallback } from './server/media.ts';
@@ -14,7 +15,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-import { db, generateOwnerCode, generateToken, hashPassword, initDatabase, sha256, verifyPassword, } from './server/db.ts';
+import { db, generateOwnerCode, generateToken, hashPassword, initDatabase, sha256, verifyPassword, verifyPasswordAsync, } from './server/db.ts';
 import { getSmartSuggestions, normalizeArabicText, runSmartSearch, } from './server/smartSearch.ts';
 await initDatabase();
 const app = express();
@@ -216,10 +217,11 @@ async function getAdminSession(req: Request, res?: Response, options: {
     if (!rawSid || rawSid.length < 32 || rawSid.length > 256)
         return null;
     const tokenHash = sha256(rawSid);
-    const session = await db
-        .prepare(`SELECT token_hash, username, role, csrf_token, last_activity_at, expires_at
-       FROM admin_sessions WHERE token_hash = ?`)
-        .get(tokenHash) as {
+    const now = Date.now();
+    const shouldTouch = options.touchActivity !== false && req.headers['x-background-poll'] !== '1';
+    let session = await db
+        .prepare(shouldTouch ? `UPDATE admin_sessions SET last_activity_at=? WHERE token_hash=? AND expires_at>=? AND last_activity_at>=? RETURNING token_hash,username,role,csrf_token,last_activity_at,expires_at` : `SELECT token_hash, username, role, csrf_token, last_activity_at, expires_at FROM admin_sessions WHERE token_hash=?`)
+        .get(...(shouldTouch?[now,tokenHash,now,now-IDLE_TIMEOUT_MS]:[tokenHash])) as {
         token_hash: string;
         username: string;
         role: string;
@@ -227,9 +229,9 @@ async function getAdminSession(req: Request, res?: Response, options: {
         last_activity_at: number;
         expires_at: number;
     } | undefined;
+    if(!session&&shouldTouch)session=await db.prepare('SELECT token_hash,username,role,csrf_token,last_activity_at,expires_at FROM admin_sessions WHERE token_hash=?').get(tokenHash);
     if (!session)
         return null;
-    const now = Date.now();
     const isAbsoluteExpired = now > session.expires_at;
     const isIdleExpired = now - session.last_activity_at > IDLE_TIMEOUT_MS;
     if (isAbsoluteExpired || isIdleExpired) {
@@ -238,11 +240,6 @@ async function getAdminSession(req: Request, res?: Response, options: {
             clearCookie(req, res, ADMIN_COOKIE_NAME);
         await logAudit(isIdleExpired ? 'session_idle_expired' : 'session_max_expired', session.username, getClientIp(req), 'session', '', isIdleExpired ? 'انتهت الجلسة لعدم النشاط (15 دقيقة)' : 'انتهى الحد الأقصى للجلسة (8 ساعات)');
         return null;
-    }
-    const shouldTouch = options.touchActivity !== false &&
-        req.headers['x-background-poll'] !== '1';
-    if (shouldTouch) {
-        await db.prepare(`UPDATE admin_sessions SET last_activity_at = ? WHERE token_hash = ?`).run(now, tokenHash);
     }
     return {
         username: session.username,
@@ -1244,16 +1241,8 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
     }
     const clientKey = getClientIp(req);
     const now = Date.now();
-    const rateRow = await db
-        .prepare(`SELECT * FROM admin_auth_rate_limits WHERE client_key = ?`)
-        .get(clientKey) as {
-        client_key: string;
-        fail_count: number;
-        lock_level: number;
-        first_fail_at: number;
-        locked_until: number;
-        updated_at: number;
-    } | undefined;
+    const authData=await db.prepare("SELECT (SELECT value FROM admin_settings WHERE key='admin_pin_hash') AS pin_hash,(SELECT row_to_json(r) FROM admin_auth_rate_limits r WHERE client_key=?) AS rate").get(clientKey);
+    const rateRow=authData.rate;
     if (rateRow && rateRow.locked_until > now) {
         const minutesLeft = Math.max(1, Math.ceil((rateRow.locked_until - now) / 60000));
         await logAudit('login_rate_limited', 'anonymous', clientKey, 'auth', '', `locked_minutes=${minutesLeft}`);
@@ -1263,9 +1252,7 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
         });
         return;
     }
-    const customPinRow = await db.prepare(`SELECT value FROM admin_settings WHERE key = 'admin_pin_hash'`).get() as {
-        value: string;
-    } | undefined;
+    const customPinRow={value:authData.pin_hash};
     if (!customPinRow?.value || !customPinRow.value.includes(':')) {
         res.status(503).json({
             error: 'تعذّر المتابعة',
@@ -1275,7 +1262,7 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
     const normalizedPin = normalizeDigitsServer(String(req.body?.pin || ''));
     const isMatch = normalizedPin.length >= 4 &&
         normalizedPin.length <= 128 &&
-        verifyPassword(normalizedPin, customPinRow.value);
+        await verifyPasswordAsync(normalizedPin, customPinRow.value);
     if (!isMatch) {
         const freshWindow = !rateRow || now - rateRow.first_fail_at > PIN_WINDOW_MS;
         const nextCount = freshWindow ? 1 : rateRow.fail_count + 1;
@@ -1311,16 +1298,13 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
         res.status(401).json({ error: 'تعذّر المتابعة' });
         return;
     }
-    // Clear per-source rate limit on success & prune expired sessions
-    await db.prepare(`DELETE FROM admin_auth_rate_limits WHERE client_key = ?`).run(clientKey);
-    await db.prepare(`DELETE FROM admin_sessions WHERE expires_at < ? OR (? - last_activity_at) > ?`).run(now, now, IDLE_TIMEOUT_MS);
-    const sessionToken = generateToken(32);
-    const csrfToken = generateToken(32);
-    const expiresAt = now + MAX_SESSION_MS;
-    await db.prepare(`INSERT INTO admin_sessions (token_hash, username, role, csrf_token, last_activity_at, expires_at, ip_address, user_agent)
-     VALUES (?, ?, 'admin', ?, ?, ?, ?, ?)`).run(sha256(sessionToken), 'admin', csrfToken, now, expiresAt, clientKey, String(req.headers['user-agent'] || '').slice(0, 200));
-    setCookie(req, res, ADMIN_COOKIE_NAME, sessionToken, Math.floor(MAX_SESSION_MS / 1000));
-    await logAudit('login_success', 'admin', clientKey, 'session', '');
+    const sessionToken=generateToken(32),csrfToken=generateToken(32),expiresAt=now+MAX_SESSION_MS;
+    // All successful-login writes are one atomic query; no credential/session cache.
+    await db.prepare(`WITH cleared AS (DELETE FROM admin_auth_rate_limits WHERE client_key=?),
+      pruned AS (DELETE FROM admin_sessions WHERE expires_at<? OR last_activity_at<?),
+      created AS (INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES (?,'admin','admin',?,?,?,?,?) RETURNING token_hash)
+      INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) SELECT 'login_success','admin',?,'session','','' FROM created`).run(clientKey,now,now-IDLE_TIMEOUT_MS,sha256(sessionToken),csrfToken,now,expiresAt,clientKey,String(req.headers['user-agent']||'').slice(0,200),clientKey);
+    setCookie(req,res,ADMIN_COOKIE_NAME,sessionToken,Math.floor(MAX_SESSION_MS/1000));
     // Never expose sessionToken in response body; it resides strictly in HttpOnly cookie!
     res.json({
         authenticated: true,
@@ -1547,89 +1531,7 @@ app.patch('/api/admin/reports/:id', asyncRoute(requireAdmin), asyncRoute(async (
     res.json({ ok: true });
 }));
 // Admin Overview Stats & Charts
-app.get('/api/admin/overview', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
-    const days = Number(req.query.days) === 30 ? 30 : 7;
-    const totalVisits = (await db.prepare(`SELECT COUNT(*) as cnt FROM site_visits`).get() as {
-        cnt: number;
-    }).cnt;
-    const publishedListings = (await db.prepare(`SELECT COUNT(*) as cnt FROM listings WHERE status IN ('approved', 'sold')`).get() as {
-        cnt: number;
-    }).cnt;
-    const pendingListings = (await db.prepare(`SELECT COUNT(*) as cnt FROM listings WHERE status = 'pending'`).get() as {
-        cnt: number;
-    }).cnt;
-    const rejectedListings = (await db.prepare(`SELECT COUNT(*) as cnt FROM listings WHERE status = 'rejected'`).get() as {
-        cnt: number;
-    }).cnt;
-    const totalCategories = (await db.prepare(`SELECT COUNT(*) as cnt FROM categories`).get() as {
-        cnt: number;
-    }).cnt;
-    const openReports = (await db.prepare(`SELECT COUNT(*) as cnt FROM reports WHERE status = 'open'`).get() as {
-        cnt: number;
-    }).cnt;
-    const unreadNotifications = (await db.prepare(`SELECT COUNT(*) as cnt FROM admin_notifications WHERE is_read = 0`).get() as {
-        cnt: number;
-    }).cnt;
-    const rawActivity = await db
-        .prepare(`
-      SELECT date(created_at) as day, COUNT(*) as cnt
-      FROM listings
-      WHERE date(created_at) >= date('now', ?)
-      GROUP BY date(created_at)
-      ORDER BY day ASC
-    `)
-        .all(`-${days - 1} days`) as Array<{
-        day: string;
-        cnt: number;
-    }>;
-    const activityMap = new Map<string, number>();
-    for (const row of rawActivity) {
-        activityMap.set(row.day, row.cnt);
-    }
-    const arabicWeekdays = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-    const activitySeries: Array<{
-        date: string;
-        label: string;
-        count: number;
-    }> = [];
-    const today = new Date();
-    for (let i = days - 1; i >= 0; i--) {
-        const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i));
-        const iso = d.toISOString().slice(0, 10);
-        const label = days === 7
-            ? arabicWeekdays[d.getUTCDay()]
-            : `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
-        activitySeries.push({
-            date: iso,
-            label,
-            count: activityMap.get(iso) || 0,
-        });
-    }
-    const categoryDistribution = await db
-        .prepare(`
-      SELECT c.id, c.name_ar, COUNT(l.id) as count
-      FROM categories c
-      LEFT JOIN listings l ON l.category_id = c.id AND l.status != 'rejected'
-      GROUP BY c.id
-      ORDER BY c.sort_order ASC, c.id ASC
-    `)
-        .all() as Array<{
-        id: number;
-        name_ar: string;
-        count: number;
-    }>;
-    res.json({
-        totalVisits,
-        publishedListings,
-        pendingListings,
-        rejectedListings,
-        totalCategories,
-        openReports,
-        unreadNotifications,
-        activitySeries,
-        categoryDistribution,
-    });
-}));
+app.get('/api/admin/overview', asyncRoute(requireAdmin), asyncRoute(async(req,res)=>{res.json(await adminOverview(Number(req.query.days)===30?30:7));}));
 // Admin Global Search
 app.get('/api/admin/search', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
     const q = String(req.query.q || '').trim().slice(0, 120);
@@ -1719,7 +1621,7 @@ app.post('/api/admin/settings/pin', asyncRoute(requireAdmin), asyncRoute(async (
     const pinRow = await db.prepare(`SELECT value FROM admin_settings WHERE key = 'admin_pin_hash'`).get() as {
         value: string;
     } | undefined;
-    if (!pinRow?.value || !currentPin || !verifyPassword(currentPin, pinRow.value)) {
+    if (!pinRow?.value || !currentPin || !await verifyPasswordAsync(currentPin, pinRow.value)) {
         await logAudit('pin_change_failed', 'admin', getClientIp(req), 'settings', '', 'الرمز الحالي غير صحيح');
         res.status(403).json({ error: 'الرمز الحالي غير صحيح.' });
         return;

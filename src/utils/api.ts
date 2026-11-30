@@ -36,9 +36,14 @@ const VISIT_SESSION_KEY = 'darajati_visit_session';
 
 // CSRF token stored strictly in memory (never in localStorage or sessionStorage!)
 let adminCsrfToken = '';
+let verifiedAdminIdentity:{username:string;role:string;at:number}|null=null;
+// A recent successful server response can paint the shell; every data/mutation
+// request still requires the HttpOnly session on the server. Never persisted.
+export function getVerifiedAdminIdentity(){return verifiedAdminIdentity&&Date.now()-verifiedAdminIdentity.at<5000?verifiedAdminIdentity:null;}
 
 export function clearAdminCsrfToken(): void {
   adminCsrfToken = '';
+  verifiedAdminIdentity=null;
 }
 
 // ================= REAL SERVER CONNECTIVITY TRACKING =================
@@ -202,7 +207,7 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
   }
 
   const method = String(options.method || 'GET').toUpperCase();
-  if(method!=='GET' && !(await checkServerReachable()))throw new ApiError('هذه العملية تحتاج اتصالاً بالخادم. لم يتم إرسالها أو جدولتها.',0,undefined,true);
+  if(method!=='GET' && !url.startsWith('/api/admin/') && !adminCsrfToken && !(await checkServerReachable()))throw new ApiError('هذه العملية تحتاج اتصالاً بالخادم. لم يتم إرسالها أو جدولتها.',0,undefined,true);
   const headers = new Headers(options.headers || {});
   headers.set('X-Requested-With', 'Darajati-Client');
   if (adminCsrfToken && ['POST', 'PATCH', 'PUT', 'DELETE'].includes(method)) {
@@ -261,6 +266,7 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
   if (!res.ok) {
     if (res.status === 401 && url.startsWith('/api/admin')) {
       adminCsrfToken = '';
+      verifiedAdminIdentity=null;
     }
     throw new ApiError(
       data?.error || `تعذّر المتابعة (${res.status}).`,
@@ -323,7 +329,7 @@ export async function uploadImagesApi(files: File[], options: {adminMode?: boole
   if (files.length > 5) {
     throw new ApiError('يمكن إضافة خمس صور كحد أقصى.', 400);
   }
-  if (!(await checkServerReachable())) {
+  if (!options.adminMode && !(await checkServerReachable())) {
     throw new ApiError('إضافة دراجة تحتاج اتصالًا بالإنترنت', 0, undefined, true);
   }
   const compressed = await Promise.all(files.map(compressImageFile));
@@ -339,7 +345,7 @@ export async function uploadImagesApi(files: File[], options: {adminMode?: boole
 }
 
 export async function uploadVideoApi(file: File, options: {adminMode?: boolean} = {}): Promise<string> {
-  if (!(await checkServerReachable())) {
+  if (!options.adminMode && !(await checkServerReachable())) {
     throw new ApiError('إضافة دراجة تحتاج اتصالًا بالإنترنت', 0, undefined, true);
   }
   const formData = new FormData();
@@ -624,11 +630,6 @@ export async function fetchAdminAuthStatus(): Promise<{
   role?: string;
   csrfToken: string | null;
 }> {
-  const reachable = await checkServerReachable();
-  if (!reachable) {
-    adminCsrfToken = '';
-    return { authenticated: false, username: null, csrfToken: null };
-  }
   try {
     const res = await requestJson<{
       authenticated: boolean;
@@ -637,6 +638,7 @@ export async function fetchAdminAuthStatus(): Promise<{
       csrfToken: string | null;
     }>('/api/admin/auth-status');
     adminCsrfToken = res.authenticated && res.csrfToken ? res.csrfToken : '';
+    verifiedAdminIdentity=res.authenticated&&res.username?{username:res.username,role:res.role||'admin',at:Date.now()}:null;
     return res;
   } catch {
     adminCsrfToken = '';
@@ -649,9 +651,6 @@ export async function verifyAdminPinApi(pin: string): Promise<{
   username: string;
   role: string;
 }> {
-  if (!(await checkServerReachable())) {
-    throw new ApiError('', 0, undefined, true);
-  }
   const res = await requestJson<{
     authenticated: boolean;
     username: string;
@@ -663,6 +662,7 @@ export async function verifyAdminPinApi(pin: string): Promise<{
     body: JSON.stringify({ pin }),
   });
   adminCsrfToken = res.csrfToken || '';
+  verifiedAdminIdentity=res.authenticated?{username:res.username,role:res.role,at:Date.now()}:null;
   return {
     authenticated: res.authenticated,
     username: res.username,
@@ -682,7 +682,7 @@ export async function logoutAdminApi(): Promise<{ ok: boolean }> {
       method: 'POST',
     });
   } finally {
-    adminCsrfToken = '';
+    clearAdminCsrfToken();
     purgeAdminAndSensitiveOfflineCaches();
   }
 }

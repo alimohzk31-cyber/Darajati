@@ -20,6 +20,14 @@ export function verifyPassword(password: string, storedHash: string): boolean {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+// Same salt, scrypt parameters, derived length and constant-time comparison;
+// run the expensive derivation on libuv workers instead of blocking all requests.
+export async function verifyPasswordAsync(password:string,storedHash:string):Promise<boolean>{
+ const [salt,key]=storedHash.split(':');if(!salt||!key)return false;
+ const derived=await new Promise<Buffer>((resolve,reject)=>crypto.scrypt(password,salt,64,(error,value)=>error?reject(error):resolve(value)));
+ const expected=Buffer.from(key,'hex');return derived.length===expected.length&&crypto.timingSafeEqual(derived,expected);
+}
+
 export function generateToken(bytes = 24): string {
   return crypto.randomBytes(bytes).toString('hex');
 }

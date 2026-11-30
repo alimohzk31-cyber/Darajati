@@ -33,10 +33,12 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   if(merged.video_url&&!video)return{ok:false,status:400,error:'رابط الفيديو غير صالح.'};
   const oldUrls=new Set<string>([...oldImages.map((i:any)=>i.url),...(row.video_url?[row.video_url]:[])]);
   const urls=[...cleanImages.map(i=>i.url),...(video?[video]:[])];
-  // Lock media in stable order: concurrent saves cannot steal or reassign an upload.
-  for(const url of [...urls].sort()){
+  const filenames=urls.filter(url=>url.startsWith('/uploads/')).map(url=>path.posix.basename(url));
+  const locked=filenames.length?await tx.prepare('SELECT filename,kind,listing_id,upload_token_hash FROM media_assets WHERE filename=ANY(?::text[]) ORDER BY filename FOR UPDATE').all(filenames):[];
+  const assets=new Map(locked.map((asset:any)=>[asset.filename,asset]));
+  for(const url of urls){
    if(!url.startsWith('/uploads/'))continue;
-   const asset=await tx.prepare('SELECT kind,listing_id,upload_token_hash FROM media_assets WHERE filename=? FOR UPDATE').get(path.posix.basename(url));
+   const asset=assets.get(path.posix.basename(url));
    if(oldUrls.has(url))continue; // Preserve legitimate legacy attachments unchanged.
    const kind=url.startsWith('/uploads/images/')?'images':'videos';
    if(!asset||asset.kind!==kind||asset.listing_id&&Number(asset.listing_id)!==id||!asset.listing_id&&(!ownerHash||asset.upload_token_hash!==ownerHash))return{ok:false,status:403,error:'لا يمكن إرفاق ملف تابع لمنشور أو مستخدم آخر.'};
@@ -46,13 +48,10 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   const editing=fields.some(k=>body[k]!==undefined);
   const status=!editing&&['pending','approved','sold','rejected'].includes(String(body.status))?String(body.status):row.status;
   await tx.prepare(`UPDATE listings SET title=?,brand=?,category_id=?,governorate=?,area=?,model_year=?,engine_cc=?,motor_watts=?,condition=?,price_iqd=?,negotiable=?,phone=?,description=?,keywords=?,images_json=?,video_url=?,status=?,updated_at=datetime('now') WHERE id=?`).run(merged.title.trim(),merged.brand.trim(),categoryId,merged.governorate.trim(),merged.area.trim(),year,cc,watts,merged.condition,price,merged.negotiable?1:0,phone,merged.description.trim(),merged.keywords.trim(),JSON.stringify(cleanImages),video,status,id);
-  for(const url of urls.filter(u=>u.startsWith('/uploads/')))await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=? AND (listing_id IS NULL OR listing_id=?)').run(id,path.posix.basename(url),id);
-  for(const url of oldUrls){
-   if(urls.includes(url)||!url.startsWith('/uploads/'))continue;
-   // Removing an attachment makes it private; it never deletes original Storage bytes.
-   const shared=await tx.prepare('SELECT id FROM listings WHERE id<>? AND (images_json::jsonb @> ?::jsonb OR video_url=?) LIMIT 1').get(id,JSON.stringify([{url}]),url);
-   if(!shared)await tx.prepare('UPDATE media_assets SET listing_id=NULL WHERE filename=? AND listing_id=?').run(path.posix.basename(url),id);
-  }
+  if(filenames.length)await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=ANY(?::text[]) AND (listing_id IS NULL OR listing_id=?)').run(id,filenames,id);
+  const removed=[...oldUrls].filter(url=>!urls.includes(url)&&url.startsWith('/uploads/')).map(url=>path.posix.basename(url));
+  // Unlink removed private attachments in one query; original Storage bytes are retained.
+  if(removed.length)await tx.prepare(`UPDATE media_assets a SET listing_id=NULL WHERE a.filename=ANY(?::text[]) AND a.listing_id=? AND NOT EXISTS(SELECT 1 FROM listings l WHERE l.id<>? AND (l.images_json::jsonb @> jsonb_build_array(jsonb_build_object('url','/uploads/'||a.kind||'/'||a.filename)) OR l.video_url='/uploads/'||a.kind||'/'||a.filename))`).run(removed,id,id);
   const updated=await tx.prepare('SELECT l.*,l.xmin::text AS edit_version,c.name_ar AS category_name,c.slug AS category_slug,c.is_parts_or_accessories FROM listings l JOIN categories c ON c.id=l.category_id WHERE l.id=?').get(id);
   return{ok:true,row:updated};
  });

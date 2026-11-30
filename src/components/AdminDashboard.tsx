@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -57,6 +57,7 @@ import {
   deleteSliderApi,
   fetchAdminAuditLogs,
   fetchAdminAuthStatus,
+  getVerifiedAdminIdentity,
   fetchAdminListings,
   fetchAdminNotifications,
   fetchAdminOverview,
@@ -100,8 +101,8 @@ export function AdminDashboard({
   onBackToApp: () => void;
   onDataChanged: () => void;
 }) {
-  const [authChecking, setAuthChecking] = useState(true);
-  const [adminUser, setAdminUser] = useState<string | null>(null);
+  const [authChecking, setAuthChecking] = useState(()=>!getVerifiedAdminIdentity());
+  const [adminUser, setAdminUser] = useState<string | null>(()=>getVerifiedAdminIdentity()?.username||null);
 
   const [editingListing,setEditingListing]=useState<Listing|null>(null);
   const [editorDirty,setEditorDirty]=useState(false);
@@ -119,6 +120,7 @@ export function AdminDashboard({
     setEditingListing(null);setEditorDirty(false);
     notify('تم حفظ التعديلات.');
     onDataChanged();
+    void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
   };
   // Navigation & Drawer
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
@@ -191,12 +193,14 @@ export function AdminDashboard({
   const [synSaving, setSynSaving] = useState(false);
 
   const notify = (msg: string) => {
+    loadedResources.current.delete('overview');
     setActionMsg(msg);
     window.setTimeout(() => setActionMsg(null), 3000);
   };
 
   // Verify server-side HttpOnly admin session on mount
   useEffect(() => {
+    if(getVerifiedAdminIdentity()){setAuthChecking(false);return;}
     const verify = async () => {
       try {
         const status = await fetchAdminAuthStatus();
@@ -216,70 +220,45 @@ export function AdminDashboard({
     verify();
   }, [onBackToApp]);
 
-  const loadAllAdminData = useCallback(
-    async (days = activityDays, listFilter = listingStatusFilter) => {
-      setLoadingData(true);
-      setDataError(null);
-      try {
-        const [ov, l, c, s, r, n, st, synRes, logs] = await Promise.all([
-          fetchAdminOverview(days),
-          fetchAdminListings(listFilter),
-          fetchCategories(),
-          fetchAdminSliders(),
-          fetchAdminReports(),
-          fetchAdminNotifications(),
-          fetchAdminSettings(),
-          fetchAdminSynonyms(),
-          fetchAdminAuditLogs(),
-        ]);
-        setOverview(ov);
-        setListings(l);
-        setCategories(c);
-        setSliders(s);
-        setReports(r);
-        setNotifications(n);
-        setSettings(st);
-        setSynonyms(synRes.synonyms || []);
-        setKnownBrands(synRes.knownBrands || []);
-        setAuditLogs(logs || []);
-      } catch (err: any) {
-        if (err?.status === 401) {
-          clearAdminCsrfToken();
-          setAdminUser(null);
-          onBackToApp();
-          return;
-        }
-        setDataError(err?.message || 'تعذر تحميل البيانات.');
-      } finally {
-        setLoadingData(false);
-      }
-    },
-    [activityDays, listingStatusFilter, onBackToApp]
-  );
-
-  useEffect(() => {
-    if (adminUser) {
-      loadAllAdminData(activityDays, listingStatusFilter);
+  const loadedResources=useRef(new Map<string,string>());
+  const desiredResources=useRef(new Map<string,string>());
+  const pendingResources=useRef(new Map<string,Promise<void>>());
+  const loadingCount=useRef(0);
+  const loadResource=useCallback((key:string,fetcher:()=>Promise<any>,apply:(data:any)=>void,force=false)=>{
+    const group=key.split(':')[0];desiredResources.current.set(group,key);
+    const pending=pendingResources.current.get(key);if(pending)return pending;
+    if(!force&&loadedResources.current.get(group)===key)return Promise.resolve();
+    loadingCount.current++;setLoadingData(true);
+    const task=fetcher().then(data=>{if(desiredResources.current.get(group)===key){apply(data);loadedResources.current.set(group,key);}}).catch(err=>{
+      if(err?.status===401){clearAdminCsrfToken();setAdminUser(null);onBackToApp();}
+      else setDataError(err?.message||'تعذر تحميل بيانات القسم.');
+    }).finally(()=>{pendingResources.current.delete(key);loadingCount.current--;setLoadingData(loadingCount.current>0);});
+    pendingResources.current.set(key,task);return task;
+  },[onBackToApp]);
+  // Load only the active section; all values remain in component memory, never Offline storage.
+  const loadAllAdminData=useCallback(async(days=activityDays,listFilter=listingStatusFilter,force=true)=>{
+    setDataError(null);const jobs:Promise<void>[]=[];
+    if(activeSection==='overview')jobs.push(loadResource('overview:'+days,()=>fetchAdminOverview(days),setOverview,force));
+    if(['listings','pending','rejected'].includes(activeSection)){
+      const filter=activeSection==='pending'?'pending':activeSection==='rejected'?'rejected':listFilter;
+      jobs.push(loadResource('listings:'+filter,()=>fetchAdminListings(filter),setListings,force));
+      jobs.push(loadResource('categories',fetchCategories,setCategories,false));
     }
-  }, [adminUser, activityDays, listingStatusFilter, loadAllAdminData]);
-
-  // Auto-refresh overview & pending badge every 25s without resetting server idle timeout
-  useEffect(() => {
-    if (!adminUser) return;
-    const interval = window.setInterval(async () => {
-      try {
-        const ov = await fetchAdminOverview(activityDays, true);
-        setOverview(ov);
-      } catch (err: any) {
-        if (err?.status === 401) {
-          clearAdminCsrfToken();
-          setAdminUser(null);
-          onBackToApp();
-        }
-      }
-    }, 25000);
-    return () => window.clearInterval(interval);
-  }, [adminUser, activityDays, onBackToApp]);
+    if(activeSection==='categories'||activeSection==='sliders'||activeSection==='synonyms')jobs.push(loadResource('categories',fetchCategories,setCategories,force));
+    if(activeSection==='sliders')jobs.push(loadResource('sliders',fetchAdminSliders,setSliders,force));
+    if(activeSection==='reports')jobs.push(loadResource('reports',fetchAdminReports,setReports,force));
+    if(activeSection==='notifications')jobs.push(loadResource('notifications',fetchAdminNotifications,setNotifications,force));
+    if(activeSection==='settings')jobs.push(loadResource('settings',fetchAdminSettings,setSettings,force));
+    if(activeSection==='settings')jobs.push(loadResource('audit',fetchAdminAuditLogs,setAuditLogs,force));
+    if(activeSection==='synonyms')jobs.push(loadResource('synonyms',fetchAdminSynonyms,data=>{setSynonyms(data.synonyms||[]);setKnownBrands(data.knownBrands||[]);},force));
+    await Promise.all(jobs);
+  },[activeSection,activityDays,listingStatusFilter,loadResource]);
+  useEffect(()=>{if(adminUser)void loadAllAdminData(activityDays,listingStatusFilter,false);},[adminUser,loadAllAdminData]);
+  useEffect(()=>{
+    if(!adminUser)return;
+    const poll=()=>{if(document.visibilityState==='visible')void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);};
+    const interval=window.setInterval(poll,60000);return()=>window.clearInterval(interval);
+  },[adminUser,activityDays,loadResource]);
 
   // Global search inside Admin (listings + categories)
   useEffect(() => {
@@ -331,7 +310,9 @@ export function AdminDashboard({
     status: 'approved' | 'rejected' | 'sold' | 'pending'
   ) => {
     try {
-      await updateListingStatus(id, status);
+      const updated=await updateListingStatus(id, status);
+      setListings(current=>current.map(item=>item.id===id?updated.listing:item));
+      loadedResources.current.delete('overview');
       notify(
         status === 'approved'
           ? 'تم اعتماد ونشر المنشور.'
@@ -341,8 +322,9 @@ export function AdminDashboard({
               ? 'تم تحديث الحالة إلى تم البيع.'
               : 'تمت إعادة المنشور للمراجعة.'
       );
-      await loadAllAdminData(activityDays, listingStatusFilter);
+
       onDataChanged();
+      void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر تحديث الحالة.');
     }
@@ -352,8 +334,11 @@ export function AdminDashboard({
     try {
       await deleteListingApi(id);
       notify('تم حذف المنشور نهائياً.');
-      await loadAllAdminData(activityDays, listingStatusFilter);
+      setListings(current=>current.filter(item=>item.id!==id));
+      setSearchResults(current=>current?{...current,listings:current.listings.filter(item=>item.id!==id)}:current);
+      loadedResources.current.delete('overview');
       onDataChanged();
+      void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر حذف المنشور.');
     }
@@ -1118,6 +1103,7 @@ export function AdminDashboard({
             </section>
           )}
 
+          {loadingData&&<p role="status" className="text-xs text-sky-200">جارٍ تحميل بيانات القسم…</p>}
           {/* Welcome Banner */}
           <section className="relative overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-l from-[#0B1C42] via-[#13264E] to-[#08132B] shadow-[0_0_28px_rgba(245,158,11,0.12)]">
             <div
@@ -1171,7 +1157,7 @@ export function AdminDashboard({
                       إجمالي الزيارات
                     </p>
                     <p className="text-3xl font-extrabold text-white tabular-nums">
-                      {overview?.totalVisits ?? 0}
+                      {overview?.totalVisits ?? '?'}
                     </p>
                   </div>
                   <div className="w-13 h-13 rounded-2xl bg-sky-500/20 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
@@ -1186,7 +1172,7 @@ export function AdminDashboard({
                       إجمالي المنشورات المنشورة
                     </p>
                     <p className="text-3xl font-extrabold text-white tabular-nums">
-                      {overview?.publishedListings ?? 0}
+                      {overview?.publishedListings ?? '?'}
                     </p>
                   </div>
                   <div className="w-13 h-13 rounded-2xl bg-teal-500/20 border border-teal-400/40 text-teal-300 flex items-center justify-center shrink-0">
@@ -1205,7 +1191,7 @@ export function AdminDashboard({
                       قيد المراجعة
                     </p>
                     <p className="text-3xl font-extrabold text-white tabular-nums">
-                      {overview?.pendingListings ?? 0}
+                      {overview?.pendingListings ?? '?'}
                     </p>
                   </div>
                   <div className="w-13 h-13 rounded-2xl bg-violet-500/20 border border-violet-400/40 text-violet-300 flex items-center justify-center shrink-0">
@@ -1224,7 +1210,7 @@ export function AdminDashboard({
                       إجمالي الأقسام
                     </p>
                     <p className="text-3xl font-extrabold text-white tabular-nums">
-                      {overview?.totalCategories ?? 0}
+                      {overview?.totalCategories ?? '?'}
                     </p>
                   </div>
                   <div className="w-13 h-13 rounded-2xl bg-amber-500/20 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
@@ -1299,6 +1285,7 @@ export function AdminDashboard({
                             item.images[0]?.url
                           }
                           alt={item.title}
+                          width={160}
                           containerClassName="w-full h-full"
                         />
                       </div>
@@ -1424,6 +1411,7 @@ export function AdminDashboard({
                             item.images[0]?.url
                           }
                           alt={item.title}
+                          width={160}
                           containerClassName="w-full h-full"
                         />
                       </div>
@@ -1502,6 +1490,7 @@ export function AdminDashboard({
                             item.images[0]?.url
                           }
                           alt={item.title}
+                          width={160}
                           containerClassName="w-full h-full"
                         />
                       </div>
