@@ -10,7 +10,7 @@ async function start(){server=spawn(process.execPath,['scripts/run-qa-server.mjs
 async function stop(){if(server&&server.exitCode===null){const exit=once(server,'exit');server.kill();await exit;}}
 try{
  await start();context=await chromium.launchPersistentContext(path.resolve('.test-production/integrated/browser-profile'),{headless:true,channel:'chrome',viewport:{width:390,height:844}});const page=await context.newPage();
- await page.goto(base,{waitUntil:'networkidle'});await page.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.update();});
+ await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForSelector('article');await page.evaluate(async()=>{const registration=await navigator.serviceWorker.ready;await registration.update();});
  await page.waitForFunction(async()=>{const controller=navigator.serviceWorker.controller;if(!controller)return false;return await new Promise(resolve=>{const channel=new MessageChannel();const timer=setTimeout(()=>resolve(false),800);channel.port1.onmessage=e=>{clearTimeout(timer);resolve(e.data.version==='darajati-bounded-v3');};controller.postMessage({type:'VERSION'},[channel.port2]);});},{},{timeout:30000});
  await page.waitForTimeout(1000);await context.setOffline(true);
  let writes=0;page.on('request',r=>{if(!['GET','HEAD','OPTIONS'].includes(r.method()))writes++;});
