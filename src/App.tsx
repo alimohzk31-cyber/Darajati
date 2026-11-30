@@ -64,7 +64,8 @@ const LazyAddListingModal = React.lazy(() => import('./components/AddListingModa
 function AddListingModal(props: React.ComponentProps<typeof LazyAddListingModal>) {
  return props.isOpen ? <Suspense fallback={null}><LazyAddListingModal {...props}/></Suspense> : null;
 }
-const LazyListingDetails = React.lazy(() => import('./components/ListingDetailsView').then(module=>({default:module.ListingDetailsView})));
+const loadListingDetails = () => import('./components/ListingDetailsView').then(module=>({default:module.ListingDetailsView}));
+const LazyListingDetails = React.lazy(loadListingDetails);
 function ListingDetailsView(props: React.ComponentProps<typeof LazyListingDetails>) {
  return <Suspense fallback={<div className="min-h-64 bg-[#F4F6F9] animate-pulse"/>}><LazyListingDetails {...props}/></Suspense>;
 }
@@ -423,6 +424,15 @@ export default function App() {
   useEffect(()=>{if(!isOnline)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'){void loadBootData();void loadListings();}},60000);return()=>window.clearInterval(timer);},[isOnline,loadBootData,loadListings]);
 
   // Load detail listing when entering listing_detail route
+  useEffect(() => {
+    if(!listings.length || !navigator.onLine) return;
+    const image=document.querySelector<HTMLImageElement>('article img');
+    const preload=()=>{void loadListingDetails().catch(()=>{});};
+    // Prepare the next screen after the first card image, without delaying first paint.
+    if(image?.complete&&image.naturalWidth>0)preload();
+    else image?.addEventListener('load',preload,{once:true});
+    return()=>image?.removeEventListener('load',preload);
+  }, [listings.length]);
   const detailRequestRef = useRef<{id:number;admin:boolean;task:Promise<void>} | null>(null);
   const detailVersionRef = useRef(0);
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
