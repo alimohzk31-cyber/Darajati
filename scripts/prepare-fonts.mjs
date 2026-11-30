@@ -21,4 +21,7 @@ const license = await fetch('https://raw.githubusercontent.com/google/fonts/main
 if(!license.ok) throw Error('Cairo license download failed');
 await fs.writeFile(new URL('OFL.txt',directory), await license.text());
 await fs.writeFile(new URL('cairo.css',directory), css);
+const indexFile=new URL('../index.html',import.meta.url);
+const html=await fs.readFile(indexFile,'utf8');
+await fs.writeFile(indexFile,html.replace(/<style id="darajati-fonts">[\s\S]*?<\/style>/,`<style id="darajati-fonts">${css.replaceAll('url(./','url(/fonts/')}</style>`));
 console.log(`Prepared ${index} Cairo WOFF2 subsets and their OFL license`);

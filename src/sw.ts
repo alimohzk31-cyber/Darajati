@@ -2,7 +2,7 @@
 import {clientsClaim} from 'workbox-core';
 import {cleanupOutdatedCaches,createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
 import {NavigationRoute,registerRoute} from 'workbox-routing';
-import {CacheFirst,NetworkOnly} from 'workbox-strategies';
+import {CacheFirst,NetworkOnly,StaleWhileRevalidate} from 'workbox-strategies';
 import {ExpirationPlugin} from 'workbox-expiration';
 declare let self:ServiceWorkerGlobalScope & {__WB_MANIFEST:Array<{url:string;revision:string|null}>};
 const base=import.meta.env.BASE_URL;
@@ -14,6 +14,7 @@ self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-
 precacheAndRoute(self.__WB_MANIFEST);
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
 registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
+registerRoute(({url})=>url.origin===self.location.origin&&/\/(pwa-[^/]+\.png|apple-touch-icon\.png|icon\.svg)$/.test(url.pathname),new StaleWhileRevalidate({cacheName:'darajati-install-icons-v1',plugins:[new ExpirationPlugin({maxEntries:8,maxAgeSeconds:365*86400})]}));
 registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/\/(uploads\/images|src\/assets\/images)\//.test(url.pathname),async({request,event})=>{
  const cache=await caches.open(cacheName);
  const cached=await cache.match(request);

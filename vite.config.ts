@@ -21,13 +21,7 @@ export default defineConfig(({command, mode}) => {
       VitePWA({
         registerType: 'autoUpdate',
         strategies:'injectManifest',srcDir:'src',filename:'sw.ts',
-        includeAssets: [
-          'icon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
+        includeManifestIcons: false,
         manifest: {
           id: base,
           name: 'دراجتي — بيع وشراء الدراجات وقطع الغيار في العراق',
@@ -46,7 +40,7 @@ export default defineConfig(({command, mode}) => {
             { src: 'pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],globIgnores:['**/AdminDashboard*','**/file_*.png']},
+        injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],globIgnores:['**/AdminDashboard*','**/file_*.png','pwa-*.png','apple-touch-icon.png','icon.svg']},
         devOptions:{enabled:false},
       }),
       // Copies src/assets into dist/ so root-relative URLs like
