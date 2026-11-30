@@ -7,11 +7,11 @@ import {
 } from '../utils/api';
 
 export function BrandLogo({light = true, size = 'md'}: {light?: boolean; size?: 'sm' | 'md' | 'lg'}) {
-  const iconClass = size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-11 h-11' : 'w-9 h-9';
+  const iconClass = size === 'sm' ? 'w-7 h-7' : size === 'lg' ? 'w-12 h-12' : 'w-10 h-10';
   const textClass = size === 'sm' ? 'text-lg' : size === 'lg' ? 'text-2xl' : 'text-xl';
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 select-none">
-      <img src={appPath('/brand/header-mark.webp')} alt="" className={`${iconClass} object-contain rounded-md`} width={44} height={44} decoding="async" fetchPriority="high" />
+      <img src={appPath('/brand/header-mark.webp')} alt="" className={`${iconClass} object-contain`} width={44} height={44} decoding="async" fetchPriority="high" />
       <span className={`font-extrabold tracking-tight ${textClass} ${light ? 'text-white' : 'text-[#0D2545]'}`}>دراجتي</span>
     </span>
   );
