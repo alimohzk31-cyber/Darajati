@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Download, Smartphone, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -14,11 +14,16 @@ export function PWAInstallButton() {
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   useEffect(() => {
+    const displayMode = window.matchMedia('(display-mode: standalone)');
     const isStandalone =
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone ===
         true;
-    setIsInstalled(isStandalone);
+    setIsInstalled(isStandalone || /; wv\)/i.test(navigator.userAgent));
+    const onDisplayMode = () => setIsInstalled(displayMode.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true);
+    displayMode.addEventListener('change', onDisplayMode);
+    const relatedApps = (navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
+    if (relatedApps) relatedApps.call(navigator).then(apps => { if (apps.length) setIsInstalled(true); }).catch(() => {});
 
     const ua = window.navigator.userAgent.toLowerCase();
     setIsIOS(/iphone|ipad|ipod/.test(ua));
@@ -35,6 +40,7 @@ export function PWAInstallButton() {
     window.addEventListener('beforeinstallprompt', onBeforeInstall);
     window.addEventListener('appinstalled', onInstalled);
     return () => {
+      displayMode.removeEventListener('change', onDisplayMode);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
     };
@@ -57,7 +63,7 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={handleInstall}
-        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+        className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-orange-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
       >
         <Download className="w-3.5 h-3.5 text-[#F96B11]" />
         <span>تثبيت التطبيق</span>
@@ -71,10 +77,10 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
+          className="shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-orange-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer"
         >
-          <Smartphone className="w-3.5 h-3.5 text-[#F96B11]" />
-          <span>تثبيت على الشاشة</span>
+          <Download className="w-3.5 h-3.5 text-[#F96B11]" />
+          <span>تثبيت التطبيق</span>
         </button>
 
         {showIOSGuide && (

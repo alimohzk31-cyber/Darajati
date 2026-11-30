@@ -22,9 +22,9 @@ try{
  await page.getByRole('button',{name:'الأقسام',exact:true}).click();assert.ok((await page.locator('#root').innerText()).includes('دراجات نارية'));
  await page.getByRole('button',{name:'الرئيسية',exact:true}).click();assert.equal(writes,0);pass('Offline: open original listing details, enlarge cached image, navigate cached categories, and return home without writes');
  await context.setOffline(false);await page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:60000});
- await stop();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForSelector('time',{timeout:20000});
+ await stop();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(14000);assert.equal(await page.locator('time').count(),0);assert.equal(await page.locator('[role=status]').count(),0);
  assert.equal(await page.evaluate(()=>navigator.onLine),true);assert.ok(await page.locator('article').count());pass('Backend outage: browser remains online but cached data stays visible and app switches to read-only');
- await start();await page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:45000});await page.waitForFunction(()=>!document.querySelector('time'));pass('Backend recovery: periodic health check resynchronizes automatically without a reload');
+ await start();await page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:45000});await page.waitForFunction(()=>!document.querySelector('[role=status]'));pass('Backend recovery: periodic health check resynchronizes automatically without a reload');
  fs.writeFileSync('.test-production/integrated/offline-navigation.json',JSON.stringify({success:true,runtime:process.version,checks},null,2));
 }catch(error){console.error('FAIL:',error.message);fs.writeFileSync('.test-production/integrated/offline-navigation.json',JSON.stringify({success:false,checks,error:error.message},null,2));process.exitCode=1;}
 finally{if(context)await context.close();await stop();}

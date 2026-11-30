@@ -62,15 +62,15 @@ try{
  pass('A healthy 12-second data request completes without switching Offline');
 
  mode='outage';const writesBefore=writes;
- await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForSelector('time',{timeout:20000});
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(14000);assert.equal(await page.locator('time').count(),0);assert.equal(await page.locator('[role=status]').count(),0);
  assert.equal(await page.evaluate(()=>navigator.onLine),true);
  await page.getByRole('button',{name:'إضافة دراجة',exact:true}).click();assert.equal(await page.locator('input[type=file]').count(),0);assert.equal(writes,writesBefore);
- pass('Real 503 outage remains visible while internet is online; publishing stays blocked');
+ pass('503 outage does not claim internet disconnection; publishing stays blocked');
  mode='healthy';const refreshed=page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:60000});
- await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;await page.waitForFunction(()=>!document.querySelector('time'));
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;await page.waitForFunction(()=>!document.querySelector('[role=status]'));
  pass('Recovery clears warning and synchronizes listings without reload');
- await context.setOffline(true);await page.waitForSelector('time');
- await context.setOffline(false);await page.waitForFunction(()=>!document.querySelector('time'),{},{timeout:8000});
+ await context.setOffline(true);await page.locator('[role=status]').waitFor();
+ await context.setOffline(false);await page.waitForFunction(()=>!document.querySelector('[role=status]'),{},{timeout:8000});
  pass('Actual browser Offline/Online transitions still work');
  assert.deepEqual(report.errors,[]);report.success=true;
 }catch(error){report.success=false;report.error=error.message;console.error('FAIL:',error.message);process.exitCode=1;}

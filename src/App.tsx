@@ -1,4 +1,4 @@
-import {lastOfflineUpdate,loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline,runOfflineSmartSearch} from './utils/offlineStore';
+import {loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline,runOfflineSmartSearch} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -77,8 +77,7 @@ type RouteMode =
   | { type: 'admin' };
 
 export default function App() {
- const [lastSaved,setLastSaved]=useState(lastOfflineUpdate);
- useEffect(()=>{const update=()=>setLastSaved(lastOfflineUpdate());window.addEventListener('darajati-cache-updated',update);return()=>window.removeEventListener('darajati-cache-updated',update);},[]);
+ const [internetOffline, setInternetOffline] = useState(() => !navigator.onLine);
   const [route, setRoute] = useState<RouteMode>(() => {
     const params = new URLSearchParams(window.location.search);
     const listingParam = params.get('listing');
@@ -200,9 +199,11 @@ export default function App() {
     verifyNow();
 
     const onOnlineEvent = () => {
+      setInternetOffline(false);
       checkServerReachable();
     };
     const onOfflineEvent = () => {
+      setInternetOffline(true);
       // Keep React and the shared API state in sync even for a brief disconnect.
       // Otherwise reconnecting while the API still thinks it is online emits
       // no state change and leaves the cached-data warning stuck on screen.
@@ -764,17 +765,7 @@ export default function App() {
 
     return (
       <>
-        {!isOnline && (
-          <div
-            role="status"
-            className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
-          >
-            <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-          {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
-            <span>{getConnectivityMessage()}</span>
-            <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
-          </div>
-        )}
+        {internetOffline && (<p role="status" className="text-center text-red-600 text-xs font-semibold py-1 px-4">لا يوجد اتصال بالإنترنت</p>)}
         {offlineActionNotice && (
           <div className="fixed top-16 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
             <div className="bg-[#0D2545] text-white text-xs sm:text-sm font-bold px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
@@ -846,17 +837,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-[#F4F6F9] flex flex-col pb-28">
       {/* Compact Offline Browsing Banner */}
-      {!isOnline && (
-        <div
-          role="status"
-          className="bg-amber-50 border-b border-amber-200 text-amber-900 text-xs font-bold py-2 px-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
-        >
-          <WifiOff className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-          {lastSaved>0&&<time dateTime={new Date(lastSaved).toISOString()} className="text-[11px] whitespace-nowrap basis-full text-center order-last">آخر تحديث: {new Date(lastSaved).toLocaleString('ar-IQ')}</time>}
-          <span>{getConnectivityMessage()}</span>
-          <button type="button" onClick={async () => { const reachable = await checkServerReachable(); if (reachable) { loadBootData(); loadListings(); } }} className="underline cursor-pointer">إعادة المحاولة</button>
-        </div>
-      )}
+      {internetOffline && (<p role="status" className="text-center text-red-600 text-xs font-semibold py-1 px-4">لا يوجد اتصال بالإنترنت</p>)}
 
       {/* Transient Offline Action Toast (e.g. Add Bike requires Internet) */}
       {offlineActionNotice && (
@@ -1374,37 +1355,14 @@ export default function App() {
             {/* Section Title + Filter/Sort Toolbar */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span
-                    aria-hidden="true"
-                    className="w-1 h-5 rounded-full bg-[#F96B11] inline-block"
-                  />
+                <div className="flex items-center gap-2 min-w-0">
+                  <span aria-hidden="true" className="w-1 h-5 rounded-full bg-[#F96B11] shrink-0" />
                   <h2 className="text-lg sm:text-xl font-extrabold text-[#0D2545]">
-                    {route.type === 'category_detail'
-                      ? `منشورات ${route.category.name_ar}`
-                      : 'أحدث الدراجات'}
+                    {route.type === 'category_detail' ? `منشورات ${route.category.name_ar}` : 'أحدث الدراجات'}
                   </h2>
-                  {!loadingListings && (
-                    <span className="text-xs text-slate-500 font-semibold tabular-nums">
-                      ({listings.length})
-                    </span>
-                  )}
+                  {!loadingListings && <span className="text-xs text-slate-500 font-semibold tabular-nums">({listings.length})</span>}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowFiltersPanel((v) => !v)}
-                    className={`h-10 px-3.5 rounded-xl border text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                      showFiltersPanel || hasActiveFilters
-                        ? 'bg-[#0D2545] text-white border-[#0D2545]'
-                        : 'bg-white text-[#0D2545] border-slate-200 hover:bg-slate-50'
-                    }`}
-                  >
-                    <SlidersHorizontal className="w-4 h-4" />
-                    <span>تصفية وترتيب</span>
-                  </button>
-                </div>
+                <PWAInstallButton />
               </div>
 
               {/* Active Understood Chips & Page Filters (Removable) */}
@@ -1889,9 +1847,9 @@ export default function App() {
         )}
 
         {/* Quiet Footer */}
-        <footer className="pt-8 pb-2 border-t border-slate-200/80 flex flex-col sm:flex-row items-center justify-center gap-3 text-xs text-slate-500">
-          <p>دراجتي — منصة بيع وشراء الدراجات وقطع الغيار في العراق</p>
-          <PWAInstallButton />
+        <footer className="pt-5 pb-2 border-t border-slate-200/80 text-center space-y-1">
+          <p className="text-sm font-extrabold text-[#0D2545]">دراجتي <span className="text-[#F96B11]">|</span> من العراق إلى كل العالم</p>
+          <p className="text-xs text-slate-500">منصتك لبيع وشراء الدراجات وقطع الغيار.</p>
         </footer>
       </main>
 
