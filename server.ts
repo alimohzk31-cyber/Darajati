@@ -1794,6 +1794,11 @@ app.delete('/api/admin/synonyms/:id', asyncRoute(requireAdmin), asyncRoute(async
     await logAudit('synonym_deleted', 'admin', getClientIp(req), 'synonym', String(id));
     res.json({ ok: true });
 }));
+// Public, script-free policy document: no session/database access on this route.
+app.get(['/privacy','/privacy-policy','/privacy.html','/privacy-policy.html'], (_req,res)=>{
+    res.setHeader('Cache-Control','public, max-age=0, must-revalidate');
+    res.sendFile(path.resolve(IS_PRODUCTION?'dist':'public','privacy.html'));
+});
 // Reject unknown /api/* calls cleanly instead of falling through to SPA HTML
 app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'المسار غير موجود.' });

@@ -12,6 +12,8 @@ let writes=Promise.resolve();
 self.skipWaiting();clientsClaim();cleanupOutdatedCaches();
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-public-images','darajati-static-images','darajati-dev-shell'].map(name=>caches.delete(name))));});
 precacheAndRoute(self.__WB_MANIFEST);
+// Policy URLs must render the public bilingual document, including in an installed PWA.
+registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}privacy.html`),{allowlist:[new RegExp(String.raw`^${base}(?:privacy|privacy-policy)(?:\.html)?/?(?:\?.*)?$`)]}));
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
 registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
 registerRoute(({url})=>url.origin===self.location.origin&&/\/(pwa-[^/]+\.png|apple-touch-icon\.png|icon\.svg)$/.test(url.pathname),new StaleWhileRevalidate({cacheName:'darajati-install-icons-v1',plugins:[new ExpirationPlugin({maxEntries:8,maxAgeSeconds:365*86400})]}));

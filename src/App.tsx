@@ -1861,6 +1861,7 @@ export default function App() {
         <footer className="pt-5 pb-2 border-t border-slate-200/80 text-center space-y-1">
           <p className="text-sm font-extrabold text-[#0D2545]">دراجتي <span className="text-[#F96B11]">|</span> من العراق إلى كل العالم</p>
           <p className="text-xs text-slate-500">منصتك لبيع وشراء الدراجات وقطع الغيار.</p>
+          <a href={appPath('/privacy')} className="inline-block text-xs text-slate-500 underline underline-offset-4 hover:text-[#0D2545]">سياسة الخصوصية · Privacy Policy</a>
         </footer>
       </main>
 
