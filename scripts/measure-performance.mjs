@@ -16,6 +16,7 @@ try {
   t=Date.now();await page.locator('article').first().click();await page.waitForSelector('button[aria-label="تكبير الصورة"]',{timeout:120000});row.detailMs=Date.now()-t;
   await page.waitForTimeout(3000);row.imageElements=await page.locator('img').evaluateAll(imgs=>imgs.map(i=>({url:i.currentSrc,loaded:i.complete&&i.naturalWidth>0})));
   await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  if(!await page.evaluate(()=>!!navigator.serviceWorker.controller))await page.reload({waitUntil:'domcontentloaded',timeout:120000});
   await page.waitForFunction(()=>!!navigator.serviceWorker.controller,{},{timeout:60000});
   await page.waitForTimeout(1500);
   await page.goto(base,{waitUntil:'domcontentloaded',timeout:120000});await page.waitForSelector('article');

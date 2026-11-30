@@ -9,12 +9,14 @@ await initializeOfflineStore();
 void purgeAdminAndSensitiveOfflineCaches();
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+  window.setTimeout(()=>{
   registerSW({
-    immediate: false,
+    immediate: true,
     async onRegisteredSW() {
       purgeAdminAndSensitiveOfflineCaches();
     },
   });
+  },1500);
 }
 
 createRoot(document.getElementById('root')!).render(<App />);

@@ -503,6 +503,18 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  useEffect(()=>{
+    const onNativeBack=(event:Event)=>{
+      if(route.type==='category_detail'){
+        event.preventDefault();setRoute({type:'tab',tab:'categories'});
+      }else if(route.type==='tab'&&route.tab==='categories'){
+        event.preventDefault();setRoute({type:'tab',tab:'home'});
+      }
+    };
+    window.addEventListener('darajati-native-back',onNativeBack);
+    return()=>window.removeEventListener('darajati-native-back',onNativeBack);
+  },[route]);
+
   const navigateAdmin = () => {
     window.history.pushState({}, '', appPath('/admin'));
     setRoute({ type: 'admin' });

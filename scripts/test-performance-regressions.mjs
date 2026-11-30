@@ -20,7 +20,10 @@ try{
  await page.getByRole('button',{name:'تكبير الصورة'}).first().click();await page.locator('[role=dialog] img').waitFor();await page.keyboard.press('ArrowLeft');await page.keyboard.press('Escape');assert.equal(await page.locator('[role=dialog]').count(),0);
  pass('Image lightbox opens, navigates by keyboard and closes');
  await page.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:'الأقسام',exact:true}).click();assert.equal(await page.locator('section[aria-label="أقسام دراجتي"] button').count(),6);
- await page.locator('section[aria-label="أقسام دراجتي"] button').first().click();await page.getByRole('button',{name:'الرئيسية',exact:true}).click();await page.waitForSelector('article');
+ await page.locator('section[aria-label="أقسام دراجتي"] button').first().click();
+ await page.evaluate(()=>window.dispatchEvent(new Event('darajati-native-back',{cancelable:true})));
+ await page.locator('section[aria-label="أقسام دراجتي"]').waitFor();
+ await page.getByRole('button',{name:'الرئيسية',exact:true}).click();await page.waitForSelector('article');
  pass('Category navigation and return to home work');
  const search=page.locator('input[placeholder*="ابحث"]').first();await search.fill(listings.items[0].brand||listings.items[0].title.split(' ')[0]);await page.waitForTimeout(1500);await search.fill('');
  pass('Search remains interactive');

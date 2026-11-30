@@ -142,6 +142,7 @@ public final class MainActivity extends ComponentActivity {
                     if(click(close)) return true;
                 }
                 const headerButtons=[...document.querySelectorAll('header button')];
+                if(!window.dispatchEvent(new Event('darajati-native-back',{cancelable:true}))) return true;
                 const back=headerButtons.find(e=>['رجوع','العودة للرئيسية','الأقسام'].includes(e.textContent.trim())&&visible(e));
                 if(click(back)) return true;
                 if([...document.querySelectorAll('header h1')].some(e=>e.textContent.trim()==='الأقسام')) {
