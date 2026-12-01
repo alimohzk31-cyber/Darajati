@@ -55,7 +55,8 @@ export function ListingCard({
           </div>
         )}
 
-        {/* Favorite button on desktop top-left */}
+      </div>
+        {/* The wide card keeps its favorite in the top-left information area. */}
         <button
           type="button"
           onClick={(e) => {
@@ -71,8 +72,6 @@ export function ListingCard({
             }`}
           />
         </button>
-      </div>
-
       {/* Card Body */}
       <div className="listing-card__body flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
         <div>
@@ -99,9 +98,10 @@ export function ListingCard({
           </div>
 
           {/* Unboxed clean metadata line (zero-pill discipline) */}
-          {layout === 'compact' ? <p className="listing-card__metadata mt-0.5 text-xs text-slate-500">
-            {listing.model_year && <span className="block">{listing.model_year}</span>}
-            {listing.engine_cc ? <span className="block">{listing.engine_cc} سي سي</span> : listing.motor_watts ? <span className="block">{listing.motor_watts} واط</span> : null}
+          {layout !== 'default' ? <p className="listing-card__metadata mt-0.5 text-xs text-slate-500">
+            {[layout === 'wide' ? listing.category_name : null,
+              listing.engine_cc ? `${listing.engine_cc} سي سي` : listing.motor_watts ? `${listing.motor_watts} واط` : null,
+              listing.model_year].filter(Boolean).join(' · ')}
           </p> : <p className="listing-card__metadata mt-0.5 text-xs text-slate-500 truncate">
             <span>{listing.category_name}</span>
             {listing.brand ? (
@@ -134,20 +134,20 @@ export function ListingCard({
 
         <div className="mt-2 sm:mt-3">
           <div className="flex items-baseline gap-1.5 flex-wrap">
-            <span className="text-[#F96B11] font-extrabold text-[15px] sm:text-lg tabular-nums">
+            <span className="listing-card__price text-[#F96B11] font-extrabold text-[15px] sm:text-lg tabular-nums">
               {formatPriceIQD(listing.price_iqd)}
             </span>
-            <span className="text-[#F96B11] font-bold text-xs sm:text-sm">
-              دينار عراقي
+            <span className="listing-card__currency text-[#F96B11] font-bold text-xs sm:text-sm">
+              {layout === 'compact' ? 'دينار' : 'دينار عراقي'}
             </span>
             {listing.negotiable && (
-              <span className="text-[11px] text-slate-500 font-medium">
-                · قابل للتفاوض
+              <span className="listing-card__negotiable text-[11px] text-slate-500 font-medium">
+                {layout === 'default' ? '· ' : ''}قابل للتفاوض
               </span>
             )}
           </div>
 
-          <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="listing-card__location mt-1.5 flex items-center justify-between gap-2 text-xs text-slate-500">
             <span className="inline-flex items-center gap-1 truncate">
               <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
               <span className="truncate">

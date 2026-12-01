@@ -847,7 +847,7 @@ export default function App() {
       : 'home';
 
   return (
-    <div className="min-h-screen bg-[#F4F6F9] flex flex-col pb-28">
+    <div className="darajati-app min-h-screen bg-[#F4F6F9] flex flex-col pb-28">
       {/* Compact Offline Browsing Banner */}
       {internetOffline && (<p role="status" className="text-center text-red-600 text-xs font-semibold py-1 px-4">لا يوجد اتصال بالإنترنت</p>)}
 
@@ -863,7 +863,7 @@ export default function App() {
 
       {/* TOP HEADER */}
       {route.type === 'tab' && route.tab === 'home' && (
-        <header className="bg-[#0D2545] text-white shadow-sm">
+        <header className="home-header bg-[#0D2545] text-white shadow-sm">
           <div className="max-w-7xl mx-auto px-4 pt-3.5 pb-4 space-y-3.5">
             {/* Top row: Brand + Governorate Picker */}
             <div className="flex items-center justify-between gap-4">
@@ -1101,6 +1101,14 @@ export default function App() {
                 )}
             </div>
           </div>
+          {sliders.length > 0 && <div className="home-hero-shell">
+            <HeroSlider slides={sliders} onSlideClick={(slide) => {
+              if (slide.link_category_id) {
+                const cat = categories.find(category => category.id === slide.link_category_id);
+                if (cat) openCategoryDetail(cat);
+              }
+            }} />
+          </div>}
         </header>
       )}
 
@@ -1296,7 +1304,7 @@ export default function App() {
       )}
 
       {/* MAIN CONTENT */}
-      <main className="flex-1 w-full max-w-7xl mx-auto px-4 py-4 sm:py-6 space-y-5">
+      <main className={`${route.type === 'tab' && route.tab === 'home' ? 'home-main' : ''} flex-1 w-full max-w-7xl mx-auto px-4 py-4 sm:py-6 space-y-5`}>
         {initialBootError && (
           <div className="p-4 rounded-2xl bg-red-50 border border-red-200 text-red-700 flex items-center justify-between gap-3">
             <span className="text-sm font-bold">{initialBootError}</span>
@@ -1349,21 +1357,6 @@ export default function App() {
         {((route.type === 'tab' && route.tab === 'home') ||
           route.type === 'category_detail') && (
           <>
-            {/* Wide Hero Slider on Home */}
-            {route.type === 'tab' && route.tab === 'home' && sliders.length > 0 && (
-              <HeroSlider
-                slides={sliders}
-                onSlideClick={(slide) => {
-                  if (slide.link_category_id) {
-                    const cat = categories.find(
-                      (c) => c.id === slide.link_category_id
-                    );
-                    if (cat) openCategoryDetail(cat);
-                  }
-                }}
-              />
-            )}
-
             {/* Section Title + Filter/Sort Toolbar */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">
@@ -1866,12 +1859,16 @@ export default function App() {
         )}
 
         {/* Quiet Footer */}
-        <footer className="marketing-cover relative overflow-hidden rounded-2xl bg-[#0D2545] px-5 py-10 text-center space-y-3 text-white">
-          <img src={appPath('/brand/marketing-bike.webp')} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover opacity-30" />
-          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-[#0D2545]/95 via-[#0D2545]/60 to-transparent" />
-          <p className="relative text-lg sm:text-2xl font-extrabold">دراجتي <span className="text-[#F96B11]">—</span> من العراق إلى كل العالم</p>
-          <p className="relative text-sm text-slate-100">منصتك لبيع وشراء الدراجات وقطع الغيار</p>
-          <a href={appPath('/privacy')} className="inline-block text-xs text-slate-500 underline underline-offset-4 hover:text-[#0D2545]">سياسة الخصوصية · Privacy Policy</a>
+        <footer className="space-y-2">
+          <div className="marketing-cover">
+            <img src={appPath('/brand/world-bikes.webp')} alt="" loading="lazy" decoding="async" width={1640} height={547} />
+            <div className="marketing-cover__copy">
+              <p className="marketing-cover__title">دراجتي — من العراق إلى كل العالم</p>
+              <p className="marketing-cover__subtitle">منصتك لبيع وشراء الدراجات وقطع الغيار</p>
+              <svg viewBox="0 0 160 12" aria-hidden="true"><path d="M2 8C48 2 112 2 158 7" fill="none" stroke="#F96B11" strokeWidth="4" strokeLinecap="round" /></svg>
+            </div>
+          </div>
+          <a href={appPath('/privacy')} className="block text-center text-xs text-slate-500 underline underline-offset-4 hover:text-[#0D2545]">سياسة الخصوصية · Privacy Policy</a>
         </footer>
       </main>
 

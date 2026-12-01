@@ -74,7 +74,7 @@ export function HeroSlider({
     <section
       ref={containerRef}
       aria-label="عروض دراجتي المميزة"
-      className="relative w-full overflow-hidden rounded-2xl shadow-md bg-[#0D2545] select-none touch-pan-y"
+      className="reference-slider relative w-full overflow-hidden rounded-2xl shadow-md bg-[#0D2545] select-none touch-pan-y"
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
@@ -99,7 +99,7 @@ export function HeroSlider({
                 onSlideClick(slide);
               }
             }}
-            className={`relative w-full shrink-0 aspect-[16/6] sm:aspect-[21/7] max-h-[250px] ${
+            className={`reference-slider__slide relative w-full shrink-0 ${
               slide.link_category_id ? 'cursor-pointer' : ''
             }`}
           >
@@ -114,16 +114,16 @@ export function HeroSlider({
             {/* Measured gradient scrim for WCAG AA contrast */}
             <div
               aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-l from-[#0D2545]/85 via-[#0D2545]/45 to-transparent"
+              className="reference-slider__scrim absolute inset-0"
             />
-            <div className="absolute inset-y-0 right-0 flex flex-col justify-center px-5 sm:px-10 max-w-[68%] sm:max-w-lg text-white">
-              <h2 className="text-xl sm:text-3xl lg:text-4xl font-extrabold leading-tight tracking-tight text-balance drop-shadow-sm">
+            <div className="reference-slider__copy absolute inset-y-0 right-0 flex flex-col justify-center text-white">
+              <h2 title={slide.title}>
                 {slide.title}
               </h2>
               {/* Signature orange curved underline matching reference */}
               <svg
                 viewBox="0 0 160 12"
-                className="w-28 sm:w-40 h-3 mt-1.5"
+                className="reference-slider__underline"
                 fill="none"
                 aria-hidden="true"
               >
@@ -135,7 +135,7 @@ export function HeroSlider({
                 />
               </svg>
               {slide.subtitle && (
-                <p className="mt-2 text-xs sm:text-sm text-slate-100/95 leading-relaxed line-clamp-2">
+                <p title={slide.subtitle}>
                   {slide.subtitle}
                 </p>
               )}
@@ -174,7 +174,7 @@ export function HeroSlider({
 
       {/* Navigation dots inside the slider frame */}
       {count > 1 && (
-        <div className="relative flex items-center justify-center gap-1.5 py-3 bg-white z-10">
+        <div className="reference-slider__dots absolute bottom-1 inset-x-0 flex items-center justify-center gap-1 z-10">
           {slides.map((s, idx) => (
             <button
               key={s.id}
@@ -185,10 +185,10 @@ export function HeroSlider({
               }}
               aria-label={`الانتقال إلى الشريحة ${idx + 1}`}
               aria-current={idx === activeIndex ? 'true' : undefined}
-              className={`h-3 rounded-full transition-all duration-200 cursor-pointer ${
+              className={`reference-slider__dot transition-all duration-200 cursor-pointer ${
                 idx === activeIndex
-                  ? 'w-5 bg-[#F96B11]'
-                  : 'w-3 bg-slate-300 hover:bg-slate-400'
+                  ? 'is-active'
+                  : ''
               }`}
             />
           ))}

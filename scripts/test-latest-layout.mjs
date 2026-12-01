@@ -19,6 +19,7 @@ try {
     await page.goto(base);
     const cards = page.locator('.latest-listings article');
     await cards.first().waitFor();
+    await page.getByRole('region', { name: 'عروض دراجتي المميزة' }).waitFor();
     assert.equal(await cards.count(), 12);
     const geometry = await cards.evaluateAll(nodes => nodes.map(node => {
       const box = node.getBoundingClientRect();

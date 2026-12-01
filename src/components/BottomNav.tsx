@@ -15,7 +15,7 @@ export function BottomNav({
   return (
     <nav
       aria-label="التنقل الرئيسي"
-      className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(13,37,69,0.06)] pb-safe"
+      className="bottom-navigation fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_20px_rgba(13,37,69,0.06)] pb-safe"
     >
       <div className="max-w-3xl mx-auto grid grid-cols-3 items-end h-16 px-4">
         {/* Right in RTL: الرئيسية */}

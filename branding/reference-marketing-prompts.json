@@ -1,0 +1,15 @@
+{
+  "tool": "Built-in image_gen",
+  "purpose": "Marketing backgrounds only; never marketplace listing images or sample listings",
+  "reference": "User-supplied Darajati home screenshot, 1 December 2026",
+  "assets": [
+    {
+      "file": "src/assets/images/reference_hero_bikes.webp",
+      "prompt": "Recreate only the reference top motorcycle advertising banner as standalone panoramic professional automotive photography. Three motorcycles grouped on the left: black and gold sport touring motorcycle in front, blue sport bike behind left, red naked motorcycle behind right. Modern palm-lined boulevard in daylight. Right 40 percent fades into deep navy #031f3c with empty space for live Arabic HTML copy. Preserve intact wheels and handlebars. No text, prices, letters, logos, watermark, UI, cards, borders or categories."
+    },
+    {
+      "file": "public/brand/world-bikes.webp",
+      "prompt": "Recreate only the reference lower marketing banner as standalone panoramic artwork. Three motorcycles on the left: silver adventure touring bike with luggage, red sporty touring motorcycle and black classic roadster. Premium photoreal automotive render. Deep navy background fading to dark indigo, subtle translucent globe with orange orbit near the center. Right 52 percent remains empty for live Arabic HTML copy. Keep essential content within central vertical 65 percent for panoramic cropping. No text, prices, letters, logos, watermark, UI, cards or borders."
+    }
+  ]
+}

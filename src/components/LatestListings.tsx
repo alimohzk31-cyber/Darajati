@@ -13,7 +13,7 @@ export function LatestListings({ listings, favorites, onToggleFavorite, onSelect
 }) {
   const [visibleCount, setVisibleCount] = useState(12);
   useEffect(() => setVisibleCount(12), [resetKey]);
-  return <div className="space-y-5">
+  return <div className="space-y-3">
     <div className="latest-listings" aria-label="إعلانات الدراجات">
       {listings.slice(0, visibleCount).map((listing, index) => <ListingCard
         key={listing.id}
@@ -27,7 +27,7 @@ export function LatestListings({ listings, favorites, onToggleFavorite, onSelect
     </div>
     {visibleCount < listings.length && <button type="button"
       onClick={() => setVisibleCount(count => count + 12)}
-      className="block mx-auto min-h-12 px-6 py-3 rounded-xl border border-[#F96B11] text-[#F96B11] bg-white hover:bg-orange-50 font-bold text-sm cursor-pointer">
+      className="load-more-bikes">
       عرض المزيد من الدراجات
     </button>}
   </div>;
