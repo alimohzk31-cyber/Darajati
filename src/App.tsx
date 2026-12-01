@@ -56,6 +56,7 @@ import { purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
 import { HeroSlider } from './components/HeroSlider';
 import { ListingCard } from './components/ListingCard';
+import { LatestListings } from './components/LatestListings';
 import { BottomNav } from './components/BottomNav';
 import { PWAInstallButton } from './components/PWAInstallButton';
 
@@ -1839,6 +1840,13 @@ export default function App() {
                   )}
                 </div>
               ) : (
+                route.type === 'tab' && route.tab === 'home' ? <LatestListings
+                  listings={listings}
+                  favorites={favorites}
+                  resetKey={JSON.stringify([debouncedSearch, governorate, effectiveCategoryId, minPrice, maxPrice, sortBy, filterCondition, filterBrand, ignoredChips])}
+                  onToggleFavorite={handleToggleFavorite}
+                  onSelect={(selected) => openListingDetail(selected.id, true)}
+                /> :
                 /* Listings Grid */
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
                   {listings.map((item,index) => (
@@ -1858,9 +1866,11 @@ export default function App() {
         )}
 
         {/* Quiet Footer */}
-        <footer className="pt-5 pb-2 border-t border-slate-200/80 text-center space-y-1">
-          <p className="text-sm font-extrabold text-[#0D2545]">دراجتي <span className="text-[#F96B11]">|</span> من العراق إلى كل العالم</p>
-          <p className="text-xs text-slate-500">منصتك لبيع وشراء الدراجات وقطع الغيار.</p>
+        <footer className="marketing-cover relative overflow-hidden rounded-2xl bg-[#0D2545] px-5 py-10 text-center space-y-3 text-white">
+          <img src={appPath('/brand/marketing-bike.webp')} alt="" loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover opacity-30" />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-l from-[#0D2545]/95 via-[#0D2545]/60 to-transparent" />
+          <p className="relative text-lg sm:text-2xl font-extrabold">دراجتي <span className="text-[#F96B11]">—</span> من العراق إلى كل العالم</p>
+          <p className="relative text-sm text-slate-100">منصتك لبيع وشراء الدراجات وقطع الغيار</p>
           <a href={appPath('/privacy')} className="inline-block text-xs text-slate-500 underline underline-offset-4 hover:text-[#0D2545]">سياسة الخصوصية · Privacy Policy</a>
         </footer>
       </main>

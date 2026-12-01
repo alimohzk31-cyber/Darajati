@@ -9,12 +9,14 @@ export function ListingCard({
   onToggleFavorite,
   onSelect,
   eager = false,
+  layout = 'default',
 }: {
   listing: Listing;
   isFavorite: boolean;
   onToggleFavorite: (id: number) => void;
   onSelect: (listing: Listing) => void;
   eager?: boolean;
+  layout?: 'default' | 'wide' | 'compact';
 }) {
   const coverImage =
     listing.images.find((img) => img.isCover)?.url || listing.images[0]?.url;
@@ -25,15 +27,17 @@ export function ListingCard({
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
+        if (e.target !== e.currentTarget) return;
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           onSelect(listing);
         }
       }}
-      className="group relative bg-white rounded-2xl shadow-sm hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 overflow-hidden cursor-pointer flex flex-row sm:flex-col border border-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96B11]"
+      data-layout={layout}
+      className={`listing-card listing-card--${layout} group relative bg-white rounded-2xl shadow-sm hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 overflow-hidden cursor-pointer flex flex-row sm:flex-col border border-slate-200/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96B11]`}
     >
       {/* Thumbnail Image */}
-      <div className="relative w-36 xs:w-40 sm:w-full h-32 sm:h-auto sm:aspect-[4/3] shrink-0 overflow-hidden bg-slate-100">
+      <div className="listing-card__image relative w-36 xs:w-40 sm:w-full h-32 sm:h-auto sm:aspect-[4/3] shrink-0 overflow-hidden bg-slate-100">
         <ProgressiveImage
           src={coverImage}
           width={480}
@@ -59,7 +63,7 @@ export function ListingCard({
             onToggleFavorite(listing.id);
           }}
           aria-label={isFavorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-          className="hidden sm:flex absolute top-2.5 left-2.5 w-10 h-10 rounded-full bg-white/90 hover:bg-white shadow-sm items-center justify-center text-slate-600 transition-colors cursor-pointer"
+          className="listing-card__favorite hidden sm:flex absolute top-2.5 left-2.5 w-10 h-10 rounded-full bg-white/90 hover:bg-white shadow-sm items-center justify-center text-slate-600 transition-colors cursor-pointer"
         >
           <Heart
             className={`w-5 h-5 transition-colors ${
@@ -70,7 +74,7 @@ export function ListingCard({
       </div>
 
       {/* Card Body */}
-      <div className="flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
+      <div className="listing-card__body flex-1 p-3 sm:p-4 flex flex-col justify-between min-w-0">
         <div>
           <div className="flex items-start justify-between gap-2">
             <h3 className="font-bold text-[15px] sm:text-base text-[#0D2545] leading-snug line-clamp-1">
@@ -84,7 +88,7 @@ export function ListingCard({
                 onToggleFavorite(listing.id);
               }}
               aria-label={isFavorite ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
-              className="sm:hidden -mt-1 -ml-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#F96B11] shrink-0 cursor-pointer"
+              className="listing-card__mobile-favorite sm:hidden -mt-1 -ml-1 min-w-[40px] min-h-[40px] flex items-center justify-center text-slate-400 hover:text-[#F96B11] shrink-0 cursor-pointer"
             >
               <Heart
                 className={`w-5 h-5 ${
@@ -95,7 +99,10 @@ export function ListingCard({
           </div>
 
           {/* Unboxed clean metadata line (zero-pill discipline) */}
-          <p className="mt-0.5 text-xs text-slate-500 truncate">
+          {layout === 'compact' ? <p className="listing-card__metadata mt-0.5 text-xs text-slate-500">
+            {listing.model_year && <span className="block">{listing.model_year}</span>}
+            {listing.engine_cc ? <span className="block">{listing.engine_cc} سي سي</span> : listing.motor_watts ? <span className="block">{listing.motor_watts} واط</span> : null}
+          </p> : <p className="listing-card__metadata mt-0.5 text-xs text-slate-500 truncate">
             <span>{listing.category_name}</span>
             {listing.brand ? (
               <>
@@ -122,7 +129,7 @@ export function ListingCard({
             ) : null}
             <span aria-hidden="true"> · </span>
             <span>{listing.condition === 'new' ? 'جديدة' : 'مستعملة'}</span>
-          </p>
+          </p>}
         </div>
 
         <div className="mt-2 sm:mt-3">

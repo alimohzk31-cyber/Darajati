@@ -18,7 +18,7 @@ try {
     await button.waitFor();
     assert.equal(await page.getByText('تصفية وترتيب',{exact:true}).count(),0);
     assert.equal(await page.locator('footer button').count(),0);
-    assert.match(await page.locator('footer').innerText(),/دراجتي \| من العراق إلى كل العالم/);
+    assert.match(await page.locator('footer').innerText(),/دراجتي — من العراق إلى كل العالم/);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const aligned = await button.evaluate(button => {
       const row = button.parentElement;

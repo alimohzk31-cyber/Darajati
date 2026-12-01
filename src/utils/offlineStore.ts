@@ -622,7 +622,7 @@ export function runOfflineSmartSearch(query: OfflineListingsQuery): SmartSearchR
   const sorted = [...filtered].sort((a, b) => {
     if (query.sort === 'price_asc') return a.price_iqd - b.price_iqd;
     if (query.sort === 'price_desc') return b.price_iqd - a.price_iqd;
-    return b.id - a.id;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime() || b.id - a.id;
   });
 
   const matchedCatObj = effectiveCatId

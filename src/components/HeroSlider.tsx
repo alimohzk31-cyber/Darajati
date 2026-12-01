@@ -174,7 +174,7 @@ export function HeroSlider({
 
       {/* Navigation dots inside the slider frame */}
       {count > 1 && (
-        <div className="absolute bottom-3 inset-x-0 flex items-center justify-center gap-1.5 z-10">
+        <div className="relative flex items-center justify-center gap-1.5 py-3 bg-white z-10">
           {slides.map((s, idx) => (
             <button
               key={s.id}
@@ -184,10 +184,11 @@ export function HeroSlider({
                 goTo(idx);
               }}
               aria-label={`الانتقال إلى الشريحة ${idx + 1}`}
-              className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+              aria-current={idx === activeIndex ? 'true' : undefined}
+              className={`h-3 rounded-full transition-all duration-200 cursor-pointer ${
                 idx === activeIndex
                   ? 'w-5 bg-[#F96B11]'
-                  : 'w-2 bg-white/75 hover:bg-white'
+                  : 'w-3 bg-slate-300 hover:bg-slate-400'
               }`}
             />
           ))}
