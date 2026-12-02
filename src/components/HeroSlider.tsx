@@ -20,6 +20,15 @@ export function HeroSlider({
   const count = slides.length;
   const [visible,setVisible]=useState(()=>!document.hidden);
   const [inView,setInView]=useState(true);
+  const [loadedUrl, setLoadedUrl] = useState('');
+  const currentUrl = slides[activeIndex]?.image_url;
+  const activeImage = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (currentUrl && activeImage.current?.complete && activeImage.current.naturalWidth > 0) {
+      setLoadedUrl(currentUrl);
+    }
+  }, [activeIndex, currentUrl]);
+  const preloadNext = visible && inView && loadedUrl === currentUrl;
   const [reducedMotion,setReducedMotion]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(()=>{const changed=()=>setVisible(!document.hidden);document.addEventListener('visibilitychange',changed);const media=window.matchMedia('(prefers-reduced-motion: reduce)');const motion=()=>setReducedMotion(media.matches);media.addEventListener('change',motion);const observer=new IntersectionObserver(([entry])=>setInView(entry.isIntersecting));if(containerRef.current)observer.observe(containerRef.current);return()=>{document.removeEventListener('visibilitychange',changed);media.removeEventListener('change',motion);observer.disconnect();};},[]);
 
@@ -89,7 +98,7 @@ export function HeroSlider({
       {/* Keep slide track LTR internally so translateX percentage is deterministic inside frame */}
       <div
         dir="ltr"
-        className="flex will-change-transform"
+        className="flex"
         style={{
           transform: `translate3d(calc(-${activeIndex * 100}% + ${dragOffset}px), 0, 0)`,
           transition: isDragging || reducedMotion ? 'none' : 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)',
@@ -108,14 +117,17 @@ export function HeroSlider({
               slide.link_category_id ? 'cursor-pointer' : ''
             }`}
           >
-            {(idx===activeIndex || idx===(activeIndex+1)%count || idx===(activeIndex-1+count)%count) && <img
+            {(idx===activeIndex || (preloadNext && idx===(activeIndex+1)%count) ||
+              (isDragging && idx===(activeIndex-1+count)%count)) && <img
               src={slide.image_url}
+              ref={idx === activeIndex ? activeImage : undefined}
               alt={slide.subtitle || slide.title}
               width={1200} height={400}
               loading={idx===activeIndex?'eager':'lazy'}
               decoding="async"
               fetchPriority={idx===activeIndex?'high':'low'}
               draggable={false}
+              onLoad={() => { if (idx === activeIndex) setLoadedUrl(slide.image_url); }}
               onError={event=>{const image=event.currentTarget;const fallback=slides[0]?.image_url;if(fallback && !image.src.endsWith(fallback)){image.src=fallback;}else{image.style.visibility='hidden';}}}
               className="w-full h-full object-cover object-center pointer-events-none"
             />}
