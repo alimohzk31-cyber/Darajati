@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import {marketingSlides} from '../src/data/marketingSlides.ts';
+import {marketingSlides} from '../src/marketingSlides.ts';
 fs.mkdirSync('release/slider-preview',{recursive:true});
 const slides=marketingSlides;
 fs.mkdirSync('release/slider-preview/images',{recursive:true});

@@ -58,7 +58,7 @@ import {
 import { purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
 import { HeroSlider } from './components/HeroSlider';
-import { marketingSlides } from './data/marketingSlides';
+import { marketingSlides } from './marketingSlides';
 import { ListingCard } from './components/ListingCard';
 import { LatestListings } from './components/LatestListings';
 import { BottomNav } from './components/BottomNav';
