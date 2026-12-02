@@ -1,7 +1,7 @@
 {
   "name": "react-example",
   "private": true,
-  "version": "1.0.10",
+  "version": "1.0.13",
   "type": "module",
   "scripts": {
     "dev": "node --require ./scripts/node-os-compat.cjs ./node_modules/tsx/dist/cli.mjs server.ts",
@@ -18,7 +18,10 @@
     "qa:prepare": "node scripts/prepare-qa.mjs",
     "verify:migration": "node scripts/verify-migration.mjs",
     "test:offline": "node scripts/test-offline-navigation.mjs",
-    "test:connectivity": "node scripts/test-connectivity.mjs"
+    "test:connectivity": "node scripts/test-connectivity.mjs",
+    "test:security:controls": "node --require ./scripts/node-os-compat.cjs --import tsx scripts/test-security-controls.mjs",
+    "test:security:api": "node --require ./.test-production/local-dns-fallback.cjs scripts/test-security-api.mjs after --existing",
+    "test:security:workflows": "node --require ./.test-production/local-dns-fallback.cjs scripts/test-security-workflows.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
@@ -31,6 +34,7 @@
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "lucide-react": "^0.546.0",
+    "mediainfo.js": "0.3.9",
     "motion": "^12.23.24",
     "multer": "^2.5.0",
     "pg": "^8.23.1",
@@ -65,5 +69,10 @@
   },
   "optionalDependencies": {
     "better-sqlite3": "^13.2.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "glob": "15.0.0",
+    "minimatch": "11.0.8"
   }
 }

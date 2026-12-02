@@ -1,3 +1,5 @@
+import {ServiceFields} from './ServiceFields';
+import {isMaintenance} from '../../shared/maintenance';
 import {mediaUrl,thumbnailUrl} from '../utils/paths';
 import { appPath, PUBLIC_APP_ORIGIN } from '../utils/paths';
 import React, { useEffect, useRef, useState } from 'react';
@@ -100,6 +102,7 @@ export function ListingDetailsView({
   const [editGov, setEditGov] = useState(listing.governorate);
   const [editArea, setEditArea] = useState(listing.area);
   const [editPhone, setEditPhone] = useState(listing.phone);
+  const [editService,setEditService]=useState(listing.service_details);
   const [editDesc, setEditDesc] = useState(listing.description);
   const [editKeywords, setEditKeywords] = useState(listing.keywords || '');
   const [editSaving, setEditSaving] = useState(false);
@@ -162,6 +165,7 @@ export function ListingDetailsView({
     window.addEventListener('keydown',handleKey);return()=>window.removeEventListener('keydown',handleKey);
   },[lightboxOpen,activeMediaIdx,mediaItems]);
 
+  const priceLabel=isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)+' دينار عراقي';
   const getAuth = () => ({
     ownerToken: adminMode ? undefined : getOwnerTokenForListing(listing.id),
     adminMode,
@@ -173,9 +177,7 @@ export function ListingDetailsView({
       try {
         await navigator.share({
           title: `${listing.title} — دراجتي`,
-          text: `${listing.title} في ${listing.governorate} بسعر ${formatPriceIQD(
-            listing.price_iqd
-          )} دينار عراقي`,
+          text: `${listing.title} في ${listing.governorate} بسعر ${priceLabel}`,
           url,
         });
         return;
@@ -241,6 +243,7 @@ export function ListingDetailsView({
       const res = await updateListingFields(
         listing.id,
         {
+          service_details: isMaintenance(listing)?editService:undefined,
           title: editTitle.trim(),
           brand: editBrand.trim(),
           engine_cc: editEngineCc.trim() ? Number(editEngineCc.trim()) : null,
@@ -319,9 +322,7 @@ export function ListingDetailsView({
   const whatsappUrl = `https://wa.me/${toWhatsAppInternational(
     listing.phone
   )}?text=${encodeURIComponent(
-    `مرحباً، أستفسر عن إعلانك في دراجتي: ${listing.title} (${formatPriceIQD(
-      listing.price_iqd
-    )} دينار عراقي)`
+    `مرحباً، أستفسر عن إعلانك في دراجتي: ${listing.title} (${priceLabel})`
   )}`;
 
   return (
@@ -560,10 +561,10 @@ export function ListingDetailsView({
                 </h2>
                 <div className="mt-2 flex items-baseline gap-2 flex-wrap">
                   <span className="text-2xl sm:text-3xl font-extrabold text-[#F96B11] tabular-nums">
-                    {formatPriceIQD(listing.price_iqd)}
+                    {isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)}
                   </span>
                   <span className="text-sm font-bold text-[#F96B11]">
-                    دينار عراقي
+                    {isMaintenance(listing)&&listing.price_iqd===0?'':'دينار عراقي'}
                   </span>
                   {listing.negotiable && (
                     <span className="text-xs font-bold text-slate-600">
@@ -660,7 +661,7 @@ export function ListingDetailsView({
                   <div>
                     <span className="text-xs text-slate-400 block">الحالة</span>
                     <span className="font-bold text-[#0D2545]">
-                      {listing.condition === 'new' ? 'جديدة' : 'مستعملة'}
+                      {isMaintenance(listing)?'خدمة صيانة':listing.condition === 'new' ? 'جديدة' : 'مستعملة'}
                     </span>
                   </div>
                 </div>
@@ -678,6 +679,7 @@ export function ListingDetailsView({
                 </div>
               </div>
 
+              {listing.service_details&&<dl className="service-details"><dt>نوع الخدمة</dt><dd>{listing.service_details.service_type}</dd><dt>عنوان الورشة</dt><dd>{listing.service_details.workshop_address}</dd>{listing.service_details.working_hours&&<><dt>أوقات العمل</dt><dd>{listing.service_details.working_hours}</dd></>}</dl>}
               {/* Description */}
               <div className="pt-3 border-t border-slate-100">
                 <h3 className="text-sm font-extrabold text-[#0D2545] mb-1.5">
@@ -832,6 +834,7 @@ export function ListingDetailsView({
                           setEditGov(listing.governorate);
                           setEditArea(listing.area);
                           setEditPhone(listing.phone);
+                          setEditService(listing.service_details);
                           setEditDesc(listing.description);
                           setEditKeywords(listing.keywords || '');
                           setEditing(true);
@@ -883,6 +886,7 @@ export function ListingDetailsView({
                         placeholder="الاسم"
                         className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
                       />
+                      {isMaintenance(listing)?<ServiceFields value={editService} onChange={setEditService}/>:<>
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           type="text"
@@ -909,6 +913,7 @@ export function ListingDetailsView({
                           />
                         )}
                       </div>
+                      </>}
                       <div className="grid grid-cols-2 gap-2">
                         <input
                           type="number"

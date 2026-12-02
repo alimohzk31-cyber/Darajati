@@ -1,3 +1,5 @@
+import {ServiceFields,emptyServiceDetails} from './ServiceFields';
+import {isMaintenance} from '../../shared/maintenance';
 import React, {useEffect, useRef, useState} from 'react';
 import {ChevronDown, ChevronUp, ImagePlus, Loader2, Trash2, X} from 'lucide-react';
 import {Category, IRAQI_GOVERNORATES, Listing} from '../types';
@@ -18,6 +20,7 @@ export function AdminListingEditor({listing,categories,onSaved,onCancel,onDirtyC
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState<string|null>(null);
  const [reload,setReload]=useState(0);
+ const service=isMaintenance(categories.find(c=>c.id===draft.category_id));
  const previews=useRef(new Set<string>());
  const uploads=useRef(new Map<File,string>());
  const videoUpload=useRef<{file:File;url:string}|null>(null);
@@ -58,7 +61,7 @@ export function AdminListingEditor({listing,categories,onSaved,onCancel,onDirtyC
    if(pending.length){const urls=await uploadImagesApi(pending.map(image=>image.file!),{adminMode:true});pending.forEach((image,index)=>uploads.current.set(image.file!,urls[index]));}
    let videoUrl=videoFile?videoUpload.current?.file===videoFile?videoUpload.current.url:undefined:video;
    if(videoFile&&!videoUrl){videoUrl=await uploadVideoApi(videoFile,{adminMode:true});videoUpload.current={file:videoFile,url:videoUrl};}
-   const payload={title:draft.title,brand:draft.brand,category_id:draft.category_id,governorate:draft.governorate,area:draft.area,model_year:draft.model_year,engine_cc:draft.engine_cc,motor_watts:draft.motor_watts,condition:draft.condition,price_iqd:draft.price_iqd,negotiable:draft.negotiable,phone:draft.phone,description:draft.description,keywords:draft.keywords,images:images.map((image,index)=>({url:image.file?uploads.current.get(image.file):image.url,isCover:index===0})),video_url:videoUrl||null,expected_updated_at:base.updated_at,expected_version:base.edit_version};
+   const payload={service_details:service?draft.service_details||emptyServiceDetails:undefined,title:draft.title,brand:draft.brand,category_id:draft.category_id,governorate:draft.governorate,area:draft.area,model_year:draft.model_year,engine_cc:draft.engine_cc,motor_watts:draft.motor_watts,condition:draft.condition,price_iqd:draft.price_iqd,negotiable:draft.negotiable,phone:draft.phone,description:draft.description,keywords:draft.keywords,images:images.map((image,index)=>({url:image.file?uploads.current.get(image.file):image.url,isCover:index===0})),video_url:videoUrl||null,expected_updated_at:base.updated_at,expected_version:base.edit_version};
    const result=await updateListingFields(base.id,payload,{adminMode:true});
    onDirtyChange(false);onSaved(result.listing);
   }catch(e:any){setError(e.message||'تعذر حفظ التعديلات. لم تُجدول أي عملية لإرسالها لاحقاً.');}
@@ -74,17 +77,20 @@ export function AdminListingEditor({listing,categories,onSaved,onCancel,onDirtyC
    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
     {field('العنوان',<input required minLength={3} maxLength={120} className={inputClass} value={draft.title} onChange={e=>change('title',e.target.value)}/>)}
     {field('التصنيف',<select className={inputClass} value={draft.category_id} onChange={e=>change('category_id',Number(e.target.value))}>{categories.map(c=><option key={c.id} value={c.id}>{c.name_ar}</option>)}</select>)}
-    {field('السعر بالدينار العراقي',<input required type="number" min={1} max={1000000000} className={inputClass} value={draft.price_iqd} onChange={e=>change('price_iqd',Number(e.target.value))}/>)}
+    {field('السعر بالدينار العراقي',<input required type="number" min={service?0:1} max={1000000000} className={inputClass} value={draft.price_iqd} onChange={e=>change('price_iqd',Number(e.target.value))}/>)}
     {field('المحافظة',<select className={inputClass} value={draft.governorate} onChange={e=>change('governorate',e.target.value)}>{IRAQI_GOVERNORATES.map(g=><option key={g} value={g}>{g}</option>)}</select>)}
     {field('المنطقة',<input maxLength={80} className={inputClass} value={draft.area} onChange={e=>change('area',e.target.value)}/>)}
     {field('رقم التواصل',<input required type="tel" className={inputClass} value={draft.phone} onChange={e=>change('phone',e.target.value)}/>)}
+    {!service&&<>
     {field('الماركة',<input maxLength={80} className={inputClass} value={draft.brand} onChange={e=>change('brand',e.target.value)}/>)}
     {field('حالة السلعة',<select className={inputClass} value={draft.condition} onChange={e=>change('condition',e.target.value as Listing['condition'])}><option value="new">جديدة</option><option value="used">مستعملة</option></select>)}
     {numberField('سنة الصنع','model_year',1970,new Date().getFullYear()+1)}
     {numberField('سعة المحرك CC','engine_cc',30,2500)}
     {numberField('قدرة المحرك بالواط','motor_watts',100,20000)}
+    </>}
     <label className="flex items-center gap-2 text-sm text-white"><input type="checkbox" checked={draft.negotiable} onChange={e=>change('negotiable',e.target.checked)}/>السعر قابل للتفاوض</label>
    </div>
+   {service&&<ServiceFields value={draft.service_details} onChange={value=>change('service_details',value)}/>}
    {field('الوصف',<textarea required minLength={10} maxLength={3000} rows={4} className={`${inputClass} h-auto p-3`} value={draft.description} onChange={e=>change('description',e.target.value)}/>)}
    {field('الكلمات الدلالية',<input maxLength={300} className={inputClass} value={draft.keywords} onChange={e=>change('keywords',e.target.value)}/>)}
    <section aria-label="صور المنشور" className="space-y-3"><div className="flex flex-wrap justify-between gap-2 items-center"><h4 className="text-sm font-bold text-white">الصور ({images.length}/5)</h4><label className={`${buttonClass} flex gap-2 items-center`}><ImagePlus className="w-4 h-4"/>إضافة صور<input aria-label="إضافة صور" type="file" accept="image/jpeg,image/png,image/webp" multiple className="hidden" onChange={e=>{selectImages(e.target.files);e.target.value='';}}/></label></div>

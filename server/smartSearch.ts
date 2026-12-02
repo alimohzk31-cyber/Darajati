@@ -1,3 +1,4 @@
+import {serviceSearchText,MAINTENANCE_SERVICES} from '../shared/maintenance.ts';
 import { db } from './db.ts';
 export interface SearchSynonymRow {
     id: number;
@@ -703,6 +704,7 @@ export async function parseSmartQuery(rawQuery: string, ignoredChips: string[] =
     else {
         intent.keywords = residualTokens;
     }
+    if(catBySlug.maintenance && /(?:صيان|تصليح|ورشه|ورش)/.test(originalNormalized) && !ignored.has('category')){intent.categoryIds=[catBySlug.maintenance.id];intent.categoryLabel=catBySlug.maintenance.name_ar;intent.excludePartsByDefault=false;intent.electricScooterIntent=false;}
     // Ensure categoryLabel populated if categoryIds came from id lookup
     if (intent.categoryIds.length === 1 && !intent.categoryLabel) {
         intent.categoryLabel = catById[intent.categoryIds[0]]?.name_ar || null;
@@ -746,7 +748,7 @@ function evaluateTextTokensAgainstRow(tokens: string[], row: any, synonyms: Sear
     const titleNorm = normalizeArabicText(row.title || '');
     const brandNorm = normalizeArabicText(row.brand || '');
     const catNorm = normalizeArabicText(row.category_name || '');
-    const keywordsNorm = normalizeArabicText(row.keywords || '');
+    const keywordsNorm = normalizeArabicText((row.keywords || '')+' '+serviceSearchText(row.service_details));
     const descNorm = normalizeArabicText(row.description || '');
     const areaNorm = normalizeArabicText(row.area || '');
     const govNorm = normalizeArabicText(row.governorate || '');
@@ -817,7 +819,7 @@ function evaluateTextTokensAgainstRow(tokens: string[], row: any, synonyms: Sear
 function rowMatchesEngineCc(row: any, engineCc: number): boolean {
     if (row.engine_cc && Number(row.engine_cc) === engineCc)
         return true;
-    const hay = normalizeArabicText(`${row.title || ''} ${row.description || ''} ${row.keywords || ''}`);
+    const hay = normalizeArabicText(`${row.title || ''} ${row.description || ''} ${row.keywords || ''} ${serviceSearchText(row.service_details)}`);
     const ccPattern = new RegExp(`(?:^|\\s)${engineCc}\\s*(?:cc|سي\\s*سي|سيسي)(?=\\s|$)`);
     return ccPattern.test(hay);
 }
@@ -950,6 +952,7 @@ export async function runSmartSearch(input: ListingSearchInput, formatRow: (row:
         tier: 1 | 2 | 3;
         score: number;
     } => {
+        if(MAINTENANCE_SERVICES.some(type=>type===q)&&row.service_details?.service_type!==q)return {ok:false,tier:3,score:0};
         // Page filters ALWAYS apply (and combine with query conditions without silent ignoring)
         if (!relax.ignoreGov && pageGov && row.governorate !== pageGov)
             return { ok: false, tier: 3, score: 0 };
@@ -1253,7 +1256,7 @@ export async function getSmartSuggestions(rawQuery: string) {
     const approvedRows = await db
         .prepare(`
       SELECT l.id, l.title, l.brand, l.governorate, l.price_iqd, l.engine_cc, l.motor_watts, l.model_year,
-             l.condition, l.images_json, l.description, l.keywords, c.name_ar as category_name, c.slug as category_slug
+             l.condition, l.images_json, l.description, l.keywords, l.service_details, c.name_ar as category_name, c.slug as category_slug
       FROM listings l
       JOIN categories c ON c.id = l.category_id
       WHERE l.status = 'approved'

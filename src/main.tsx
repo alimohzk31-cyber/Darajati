@@ -1,9 +1,11 @@
+import {initializeTheme} from './utils/theme';
 import './utils/installation';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 import { initializeOfflineStore, purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 
+initializeTheme();
 // Purge any legacy or accidental admin / pending / rejected offline caches immediately
 await initializeOfflineStore();
 void purgeAdminAndSensitiveOfflineCaches();

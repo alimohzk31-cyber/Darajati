@@ -515,8 +515,8 @@ export function AdminDashboard({
       notify('يرجى إدخال الرمز الحالي للتحقق.');
       return;
     }
-    if (newPinInput.trim().length < 6 || newPinInput.trim().length > 128) {
-      notify('يجب أن يتكون الرمز الجديد من 6 إلى 128 خانة.');
+    if (newPinInput.trim().length < 12 || newPinInput.trim().length > 128) {
+      notify('يجب أن يتكون الرمز الجديد من 12 إلى 128 خانة.');
       return;
     }
     setSavingPin(true);
@@ -906,7 +906,7 @@ export function AdminDashboard({
   return (
     <div
       dir="rtl"
-      className="min-h-screen bg-gradient-to-b from-[#040C20] via-[#06132E] to-[#040C20] text-white flex"
+      className="admin-workspace min-h-screen bg-gradient-to-b from-[#040C20] via-[#06132E] to-[#040C20] text-white flex"
     >
       {/* Mobile Sidebar Backdrop */}
       {sidebarOpen && (
@@ -1085,7 +1085,7 @@ export function AdminDashboard({
                                 <p className="text-xs text-slate-400 truncate">
                                   {item.category_name} · {item.governorate} ·{' '}
                                   <span className="tabular-nums">
-                                    {formatPriceIQD(item.price_iqd)} د.ع
+                                    {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
                                   </span>
                                 </p>
                               </div>
@@ -1318,7 +1318,7 @@ export function AdminDashboard({
                           <p className="text-xs text-slate-400 mt-0.5 truncate">
                             {item.category_name} · {item.governorate} ·{' '}
                             <span className="tabular-nums text-amber-300">
-                              {formatPriceIQD(item.price_iqd)} د.ع
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
                             </span>
                             {item.is_demo ? ' · تجريبي' : ''}
                           </p>
@@ -1423,7 +1423,7 @@ export function AdminDashboard({
                           <p className="text-xs text-slate-300 mt-0.5 truncate">
                             {item.category_name} · {item.governorate} ·{' '}
                             <span className="tabular-nums text-amber-300">
-                              {formatPriceIQD(item.price_iqd)} د.ع
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
                             </span>
                           </p>
                           <p className="text-[11px] text-slate-400 mt-1">
@@ -2480,7 +2480,7 @@ export function AdminDashboard({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                      الرمز الجديد أو عبارة المرور (6 إلى 128 خانة)
+                      الرمز الجديد أو عبارة المرور (12 إلى 128 خانة)
                     </label>
                     <input
                       type="password"
@@ -2495,7 +2495,7 @@ export function AdminDashboard({
 
                   <button
                     type="submit"
-                    disabled={savingPin || !currentPinInput.trim() || newPinInput.trim().length < 6}
+                    disabled={savingPin || !currentPinInput.trim() || newPinInput.trim().length < 12}
                     className="h-10 px-5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-sm font-extrabold cursor-pointer disabled:opacity-50"
                   >
                     {savingPin ? 'جاري التحديث...' : 'تحديث الرمز السري'}

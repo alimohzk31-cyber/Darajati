@@ -1,3 +1,4 @@
+import type {ServiceDetails} from '../shared/maintenance';
 export const IRAQI_GOVERNORATES = [
   'بغداد',
   'البصرة',
@@ -38,6 +39,7 @@ export interface ListingImage {
 }
 
 export interface Listing {
+  service_details?: ServiceDetails | null;
   edit_version?: string;
   id: number;
   title: string;

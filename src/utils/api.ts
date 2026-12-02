@@ -1,3 +1,4 @@
+import type {ServiceDetails} from '../../shared/maintenance';
 import {reconcilePublicIds} from './offlineStore';
 import {
   AdminAuditLog,
@@ -148,6 +149,7 @@ export async function checkServerReachable(): Promise<boolean> {
 }
 
 export interface AddListingDraft {
+  service_details?: ServiceDetails;
   governorate: string;
   title: string;
   brand: string;
@@ -524,6 +526,7 @@ export async function fetchListingById(
 }
 
 export async function createListingApi(payload: {
+  service_details?: ServiceDetails;
   title: string;
   brand?: string;
   category_id: number;

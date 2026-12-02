@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { SliderItem } from '../types';
-import { ProgressiveImage } from './BrandLogo';
+
 
 export function HeroSlider({
   slides,
@@ -18,6 +18,10 @@ export function HeroSlider({
   const didDragRef = useRef(false);
 
   const count = slides.length;
+  const [visible,setVisible]=useState(()=>!document.hidden);
+  const [inView,setInView]=useState(true);
+  const [reducedMotion,setReducedMotion]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(()=>{const changed=()=>setVisible(!document.hidden);document.addEventListener('visibilitychange',changed);const media=window.matchMedia('(prefers-reduced-motion: reduce)');const motion=()=>setReducedMotion(media.matches);media.addEventListener('change',motion);const observer=new IntersectionObserver(([entry])=>setInView(entry.isIntersecting));if(containerRef.current)observer.observe(containerRef.current);return()=>{document.removeEventListener('visibilitychange',changed);media.removeEventListener('change',motion);observer.disconnect();};},[]);
 
   useEffect(() => {
     if (activeIndex >= count && count > 0) {
@@ -26,12 +30,12 @@ export function HeroSlider({
   }, [count, activeIndex]);
 
   useEffect(() => {
-    if (count <= 1 || isDragging) return;
+    if (count <= 1 || isDragging || !visible || !inView || reducedMotion) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % count);
-    }, 5500);
+    }, 4000);
     return () => window.clearInterval(timer);
-  }, [count, isDragging]);
+  }, [count, isDragging, visible, inView, reducedMotion, activeIndex]);
 
   if (count === 0) return null;
 
@@ -40,7 +44,8 @@ export function HeroSlider({
   };
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (count <= 1) return;
+    if (count <= 1 || (e.target as HTMLElement).closest('button')) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
     startXRef.current = e.clientX;
     didDragRef.current = false;
     setIsDragging(true);
@@ -78,7 +83,7 @@ export function HeroSlider({
       onPointerDown={handlePointerDown}
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerEnd}
-      onPointerCancel={handlePointerEnd}
+      onPointerCancel={() => {startXRef.current=null;setIsDragging(false);setDragOffset(0);}}
       onPointerLeave={handlePointerEnd}
     >
       {/* Keep slide track LTR internally so translateX percentage is deterministic inside frame */}
@@ -87,7 +92,7 @@ export function HeroSlider({
         className="flex will-change-transform"
         style={{
           transform: `translate3d(calc(-${activeIndex * 100}% + ${dragOffset}px), 0, 0)`,
-          transition: isDragging ? 'none' : 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)',
+          transition: isDragging || reducedMotion ? 'none' : 'transform 320ms cubic-bezier(0.16, 1, 0.3, 1)',
         }}
       >
         {slides.map((slide, idx) => (
@@ -103,14 +108,17 @@ export function HeroSlider({
               slide.link_category_id ? 'cursor-pointer' : ''
             }`}
           >
-            <ProgressiveImage
+            {(idx===activeIndex || idx===(activeIndex+1)%count || idx===(activeIndex-1+count)%count) && <img
               src={slide.image_url}
-              alt={slide.title}
-              eager={idx === 0}
-              width={960}
-              containerClassName="w-full h-full"
-              className="object-cover object-center pointer-events-none"
-            />
+              alt={slide.subtitle || slide.title}
+              width={1200} height={400}
+              loading={idx===activeIndex?'eager':'lazy'}
+              decoding="async"
+              fetchPriority={idx===activeIndex?'high':'low'}
+              draggable={false}
+              onError={event=>{const image=event.currentTarget;const fallback=slides[0]?.image_url;if(fallback && !image.src.endsWith(fallback)){image.src=fallback;}else{image.style.visibility='hidden';}}}
+              className="w-full h-full object-cover object-center pointer-events-none"
+            />}
             {/* Measured gradient scrim for WCAG AA contrast */}
             <div
               aria-hidden="true"
@@ -172,28 +180,7 @@ export function HeroSlider({
         </>
       )}
 
-      {/* Navigation dots inside the slider frame */}
-      {count > 1 && (
-        <div className="reference-slider__dots absolute bottom-1 inset-x-0 flex items-center justify-center gap-1 z-10">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                goTo(idx);
-              }}
-              aria-label={`الانتقال إلى الشريحة ${idx + 1}`}
-              aria-current={idx === activeIndex ? 'true' : undefined}
-              className={`reference-slider__dot transition-all duration-200 cursor-pointer ${
-                idx === activeIndex
-                  ? 'is-active'
-                  : ''
-              }`}
-            />
-          ))}
-        </div>
-      )}
+      {count > 1 && <div className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-full bg-[#061b34]/85 px-2 py-0.5 text-[10px] sm:text-xs text-white tabular-nums pointer-events-none" dir="ltr" aria-label={`الصورة ${activeIndex+1} من ${count}`} data-slider-counter>{activeIndex+1}/{count}</div>}
     </section>
   );
 }

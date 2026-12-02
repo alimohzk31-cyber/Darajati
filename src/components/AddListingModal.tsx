@@ -1,3 +1,5 @@
+import {ServiceFields,emptyServiceDetails} from './ServiceFields';
+import {isMaintenance} from '../../shared/maintenance';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
@@ -70,7 +72,7 @@ export function AddListingModal({
 }) {
   const [form, setForm] = useState<AddListingDraft>(() => {
     const saved = loadAddDraft();
-    if (saved) return { ...saved, images: Array.isArray(saved.images) ? saved.images.slice(0, 5) : [] };
+    if (saved) return { ...EMPTY_DRAFT, ...saved, images: Array.isArray(saved.images) ? saved.images.slice(0, 5) : [] };
     return {
       ...EMPTY_DRAFT,
       governorate:
@@ -100,11 +102,12 @@ export function AddListingModal({
     [categories, form.category_id]
   );
 
+  const isService = isMaintenance(selectedCategory);
   const isPartsOrAccessories = Boolean(selectedCategory?.is_parts_or_accessories);
   const isElectricCategory = selectedCategory?.slug === 'ebikes';
   const showEngineCcField =
     Boolean(selectedCategory) &&
-    !isPartsOrAccessories &&
+    !isPartsOrAccessories && !isService &&
     selectedCategory?.slug !== 'bicycles' &&
     !isElectricCategory;
 
@@ -223,7 +226,7 @@ export function AddListingModal({
       nextErrors.governorate = 'يرجى اختيار المحافظة.';
     }
     if (form.title.trim().length < 3) {
-      nextErrors.title = isPartsOrAccessories
+      nextErrors.title = isService ? 'يرجى كتابة اسم الورشة أو مقدم الخدمة (3 أحرف على الأقل).' : isPartsOrAccessories
         ? 'يرجى كتابة اسم القطعة أو المنتج (3 أحرف على الأقل).'
         : 'يرجى كتابة اسم الدراجة (3 أحرف على الأقل).';
     }
@@ -231,7 +234,7 @@ export function AddListingModal({
       nextErrors.category_id = 'يرجى اختيار القسم.';
     }
     const maxYear = new Date().getFullYear() + 1;
-    if (!isPartsOrAccessories) {
+    if (!isPartsOrAccessories && !isService) {
       const yr = Number(form.model_year);
       if (!form.model_year.trim() || Number.isNaN(yr) || yr < 1970 || yr > maxYear) {
         nextErrors.model_year = `يرجى إدخال سنة صنع بين 1970 و ${maxYear}.`;
@@ -258,7 +261,7 @@ export function AddListingModal({
     }
 
     const numericPrice = Number(form.price_iqd.replace(/,/g, '').trim());
-    if (!Number.isInteger(numericPrice) || numericPrice < 1) {
+    if (!Number.isInteger(numericPrice) || numericPrice < (isService ? 0 : 1)) {
       nextErrors.price_iqd = 'يرجى إدخال السعر كرقم صحيح.';
     }
 
@@ -274,6 +277,7 @@ export function AddListingModal({
       nextErrors.images = 'يرجى رفع صورة واحدة على الأقل للمنتج.';
     }
 
+    if(isService){if(!form.service_details?.workshop_address?.trim())nextErrors.service_details='أدخل عنوان الورشة.';if(!form.area.trim())nextErrors.area='أدخل المنطقة.';}
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
@@ -302,7 +306,7 @@ export function AddListingModal({
         title: form.title.trim(),
         brand: '',
         category_id: Number(form.category_id),
-        model_year: form.model_year.trim() ? Number(form.model_year.trim()) : null,
+        model_year: !isService && form.model_year.trim() ? Number(form.model_year.trim()) : null,
         engine_cc:
           showEngineCcField && form.engine_cc?.trim()
             ? Number(form.engine_cc.trim())
@@ -313,9 +317,10 @@ export function AddListingModal({
             : null,
         condition: form.condition,
         price_iqd: numericPrice,
-        negotiable: form.negotiable,
+        negotiable: isService && numericPrice === 0 ? true : form.negotiable,
         phone: normalizeIraqiPhone(form.phone),
-        area: '',
+        area: form.area,
+        service_details: isService ? form.service_details || emptyServiceDetails : undefined,
         description: form.description.trim(),
         keywords: '',
         images: form.images,
@@ -500,7 +505,7 @@ export function AddListingModal({
                 >
                   <Bike className="w-4 h-4 text-slate-500" />
                   <span>
-                    {isPartsOrAccessories ? 'اسم القطعة أو المنتج' : 'اسم الدراجة'}
+                    {isService ? 'اسم الورشة أو مقدم الخدمة' : isPartsOrAccessories ? 'اسم القطعة أو المنتج' : 'اسم الدراجة'}
                   </span>
                   <span className="text-red-500">*</span>
                 </label>
@@ -555,6 +560,8 @@ export function AddListingModal({
                 )}
               </div>
 
+              {isService && <><ServiceFields value={form.service_details} onChange={value=>updateField('service_details',value)}/><label className="block text-sm font-bold text-[#0D2545]">المنطقة<input aria-label="المنطقة" required maxLength={80} className="w-full h-11 px-3 rounded-xl border border-slate-200 bg-white" value={form.area} onChange={e=>updateField('area',e.target.value)}/></label>{errors.service_details&&<p role="alert" className="text-red-600">{errors.service_details}</p>}</>}
+              {!isService && <>
               {/* 4. الموديل: سنة الصنع + سعة المحرك أو قدرة الكهرباء */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -681,6 +688,7 @@ export function AddListingModal({
                 </div>
               </div>
 
+              </>}
               {/* 6. السعر + قابل للتفاوض */}
               <div>
                 <label
@@ -688,8 +696,8 @@ export function AddListingModal({
                   className="flex items-center gap-2 text-sm font-bold text-[#0D2545] mb-1.5"
                 >
                   <Bike className="w-4 h-4 text-slate-500" />
-                  <span>السعر</span>
-                  <span className="text-red-500">*</span>
+                  <span>{isService ? 'سعر الخدمة (اختياري — حسب الاتفاق عند تركه فارغاً)' : 'السعر'}</span>
+                  {!isService&&<span className="text-red-500">*</span>}
                 </label>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
                   <div className="relative flex-1">
@@ -759,7 +767,7 @@ export function AddListingModal({
                   className="flex items-center gap-2 text-sm font-bold text-[#0D2545] mb-1.5"
                 >
                   <FileText className="w-4 h-4 text-slate-500" />
-                  <span>الوصف</span>
+                  <span>{isService?'تفاصيل الخدمة':'الوصف'}</span>
                   <span className="text-red-500">*</span>
                 </label>
                 <textarea
@@ -900,7 +908,7 @@ export function AddListingModal({
                   </>
                 ) : (
                   <span>
-                    {isPartsOrAccessories ? 'نشر المنتج' : 'نشر الدراجة'}
+                    {isService?'نشر خدمة الصيانة':isPartsOrAccessories ? 'نشر المنتج' : 'نشر الدراجة'}
                   </span>
                 )}
               </button>

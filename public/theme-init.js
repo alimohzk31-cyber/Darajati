@@ -1,0 +1,1 @@
+try{const t=localStorage.getItem('darajati_theme')==='dark'?'dark':'light';document.documentElement.dataset.theme=t;document.documentElement.style.colorScheme=t;}catch{document.documentElement.dataset.theme='light';}

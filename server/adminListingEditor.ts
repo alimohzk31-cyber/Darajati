@@ -1,9 +1,10 @@
+import {cleanServiceDetails,isMaintenance} from '../shared/maintenance.ts';
 import path from 'node:path';
 import {db} from './postgres.ts';
 
 type Result = {ok:true;row:any} | {ok:false;status:number;error:string};
 type Sanitize = (value:unknown, kind:'image'|'video'|'any')=>string|null;
-const fields=['title','brand','category_id','governorate','area','model_year','engine_cc','motor_watts','condition','price_iqd','negotiable','phone','description','keywords','images','video_url'];
+const fields=['title','brand','category_id','governorate','area','model_year','engine_cc','motor_watts','condition','price_iqd','negotiable','phone','description','keywords','images','video_url','service_details'];
 
 // Called only behind requireAdmin (HttpOnly session, origin and CSRF validation).
 export async function editAdminListing(id:number, body:Record<string,unknown>, ownerHash:string|null, sanitize:Sanitize, normalizePhone:(value:string)=>string):Promise<Result> {
@@ -17,10 +18,13 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   const text=(key:string,max:number,min=0)=>typeof merged[key]==='string'&&merged[key].trim().length>=min&&merged[key].trim().length<=max;
   const number=(value:unknown)=>value===null||value===''?null:Number(value);
   const price=Number(merged.price_iqd),categoryId=Number(merged.category_id);
+  const category=await tx.prepare('SELECT id,slug FROM categories WHERE id=?').get(categoryId);
+  const service=isMaintenance(category);let serviceDetails=null;
+  if(service){try{serviceDetails=cleanServiceDetails(merged.service_details);}catch(error){return{ok:false,status:400,error:(error as Error).message};}}
   const year=number(merged.model_year),cc=number(merged.engine_cc),watts=number(merged.motor_watts);
   const validNumber=(n:number|null,min:number,max:number)=>n===null||(Number.isSafeInteger(n)&&n>=min&&n<=max);
   const phone=normalizePhone(String(merged.phone||''));
-  if(!text('title',120,3)||!text('description',3000,10)||!text('brand',80)||!text('area',80)||!text('governorate',60,1)||!text('keywords',300)||!Number.isSafeInteger(price)||price<1||price>1e9||!Number.isSafeInteger(categoryId)||!validNumber(year,1970,new Date().getFullYear()+1)||!validNumber(cc,30,2500)||!validNumber(watts,100,20000)||!['new','used'].includes(merged.condition)||!/^07[3-9]\d{8}$/.test(phone)||![true,false,0,1].includes(merged.negotiable))return{ok:false,status:400,error:'يرجى التحقق من الحقول والأرقام ورقم التواصل.'};
+  if(!text('title',120,3)||!text('description',3000,10)||!text('brand',80)||!text('area',80)||!text('governorate',60,1)||!text('keywords',300)||!Number.isSafeInteger(price)||price<(service?0:1)||price>1e9||!Number.isSafeInteger(categoryId)||!validNumber(year,1970,new Date().getFullYear()+1)||!validNumber(cc,30,2500)||!validNumber(watts,100,20000)||!['new','used'].includes(merged.condition)||!/^07[3-9]\d{8}$/.test(phone)||![true,false,0,1].includes(merged.negotiable))return{ok:false,status:400,error:'يرجى التحقق من الحقول والأرقام ورقم التواصل.'};
   if(!await tx.prepare('SELECT id FROM categories WHERE id=?').get(categoryId))return{ok:false,status:400,error:'التصنيف المحدد غير موجود.'};
   const oldImages=JSON.parse(row.images_json||'[]');
   let images=body.images===undefined?oldImages:body.images;
@@ -47,7 +51,8 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   // Keep status-only requests compatible with the existing moderation API.
   const editing=fields.some(k=>body[k]!==undefined);
   const status=!editing&&['pending','approved','sold','rejected'].includes(String(body.status))?String(body.status):row.status;
-  await tx.prepare(`UPDATE listings SET title=?,brand=?,category_id=?,governorate=?,area=?,model_year=?,engine_cc=?,motor_watts=?,condition=?,price_iqd=?,negotiable=?,phone=?,description=?,keywords=?,images_json=?,video_url=?,status=?,updated_at=datetime('now') WHERE id=?`).run(merged.title.trim(),merged.brand.trim(),categoryId,merged.governorate.trim(),merged.area.trim(),year,cc,watts,merged.condition,price,merged.negotiable?1:0,phone,merged.description.trim(),merged.keywords.trim(),JSON.stringify(cleanImages),video,status,id);
+  await tx.prepare(`UPDATE listings SET title=?,brand=?,category_id=?,governorate=?,area=?,model_year=?,engine_cc=?,motor_watts=?,condition=?,price_iqd=?,negotiable=?,phone=?,description=?,keywords=?,images_json=?,video_url=?,status=?,updated_at=datetime('now') WHERE id=?`).run(merged.title.trim(),merged.brand.trim(),categoryId,merged.governorate.trim(),merged.area.trim(),service?null:year,service?null:cc,service?null:watts,merged.condition,price,merged.negotiable?1:0,phone,merged.description.trim(),merged.keywords.trim(),JSON.stringify(cleanImages),video,status,id);
+  await tx.prepare('UPDATE listings SET service_details=?::jsonb WHERE id=?').run(serviceDetails?JSON.stringify(serviceDetails):null,id);
   if(filenames.length)await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=ANY(?::text[]) AND (listing_id IS NULL OR listing_id=?)').run(id,filenames,id);
   const removed=[...oldUrls].filter(url=>!urls.includes(url)&&url.startsWith('/uploads/')).map(url=>path.posix.basename(url));
   // Unlink removed private attachments in one query; original Storage bytes are retained.

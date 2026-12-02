@@ -1,3 +1,4 @@
+import {MAINTENANCE_SERVICES} from '../../shared/maintenance';
 import {readSnapshot,persistSnapshot,cachePublicImages,removeCachedImages} from './offlineDb';
 import {mediaUrl,thumbnailUrl} from './paths';
 import {
@@ -52,6 +53,7 @@ function isPublicListingStatus(status: unknown): boolean {
 function sanitizePublicListing(item: Listing): Listing | null {
   if (!item || !isPublicListingStatus(item.status)) return null;
   return {
+    service_details: item.service_details ? {service_type:String(item.service_details.service_type||''),workshop_address:String(item.service_details.workshop_address||''),working_hours:String(item.service_details.working_hours||'')} : null,
     id: Number(item.id),
     title: String(item.title || ''),
     brand: String(item.brand || ''),
@@ -364,7 +366,7 @@ const OFFLINE_FILLERS = new Set(
 export function runOfflineSmartSearch(query: OfflineListingsQuery): SmartSearchResponse {
   const cache = loadPublicOfflineCache();
   const categories = cache?.categories || [];
-  const allListings = (cache?.listings || []).filter((l) => isPublicListingStatus(l.status));
+  const allListings = (cache?.listings || []).filter((l) => isPublicListingStatus(l.status)&&(!MAINTENANCE_SERVICES.some(type=>type===query.q?.trim())||l.service_details?.service_type===query.q?.trim()));
 
   const rawQ = String(query.q || '').trim();
   const normQ = normalizeArabicOffline(rawQ);
@@ -549,6 +551,7 @@ export function runOfflineSmartSearch(query: OfflineListingsQuery): SmartSearchR
     query.governorate && query.governorate !== 'جميع المحافظات'
       ? query.governorate
       : inferredGov;
+  if(/صيان|تصليح|ورشه|ورش/.test(normQ)&&!ignored.has('category'))inferredCategoryId=categories.find(c=>c.slug==='maintenance')?.id||inferredCategoryId;
   const effectiveCatId = query.categoryId || inferredCategoryId;
   const effectiveCond = query.condition || inferredCondition;
   const effectiveBrand = query.brand || inferredBrand;

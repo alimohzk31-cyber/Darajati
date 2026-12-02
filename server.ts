@@ -1,3 +1,6 @@
+import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
+import {validateUploadedVideo} from './server/videoInspector.ts';
+import {createRateLimit, securityHeaders, normalizeUploadedImage} from './server/security.ts';
 import {adminOverview} from './server/adminOverview.ts';
 import {editAdminListing} from './server/adminListingEditor.ts';
 import { asyncRoute } from './server/routes.ts';
@@ -22,6 +25,7 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 app.use(compression());
+app.use(securityHeaders);
 const PORT = Number(process.env.PORT || 3000);
 const IS_PRODUCTION = process.env.NODE_ENV === 'production' || process.argv.includes('--production');
 const UPLOADS_ROOT = storage.uploadsDir;
@@ -44,7 +48,6 @@ app.use((req, res, next) => {
     }
     next();
 });
-app.use(express.json({ limit: '2mb' }));
 // Explicit allowlist; never combine credentials with a wildcard origin.
 app.use((req, res, next) => {
     const allowed = new Set([process.env.APP_URL, ...(process.env.CORS_ORIGINS || '').split(',')].filter(Boolean).map(s => {
@@ -70,6 +73,15 @@ app.use((req, res, next) => {
     }
     next();
 });
+app.use('/api', createRateLimit(1200, 60000));
+app.post('/api/listings', createRateLimit(12, 60 * 60 * 1000));
+app.post('/api/reports', createRateLimit(12, 60 * 60 * 1000));
+app.post('/api/analytics/visit', createRateLimit(30, 60000));
+app.post('/api/admin/verify-pin', createRateLimit(10, 15 * 60 * 1000));
+app.post('/api/admin/settings/pin', createRateLimit(5, 15 * 60 * 1000));
+app.use('/uploads', createRateLimit(600,60000));
+app.use('/src/assets/images', createRateLimit(600,60000));
+app.use(express.json({ limit: '2mb' }));
 app.get('/src/assets/images/:filename', asyncRoute(async (req, res) => {
     if (!/^[a-zA-Z0-9_.-]+$/.test(req.params.filename)) {
         res.sendStatus(400);
@@ -365,6 +377,7 @@ function checkUploadRateLimit(req: Request, res: Response): boolean {
     const key = getClientIp(req);
     const now = Date.now();
     const windowMs = 15 * 60 * 1000;
+    if (uploadRateLimits.size >= 10000 && !uploadRateLimits.has(key)) {res.status(429).json({error:'طلبات كثيرة.'});return false;}
     const rec = uploadRateLimits.get(key);
     if (!rec || now - rec.windowStart > windowMs) {
         uploadRateLimits.set(key, { count: 1, windowStart: now });
@@ -576,7 +589,8 @@ function formatListingRow(row: any) {
         negotiable: Boolean(row.negotiable),
         phone: row.phone,
         description: row.description,
-        keywords: row.keywords || '',
+        service_details: row.service_details || null,
+        keywords: [row.keywords || '', serviceSearchText(row.service_details)].filter(Boolean).join(' '),
         images,
         video_url: row.video_url || null,
         status: row.status,
@@ -607,7 +621,7 @@ const handleImageUpload: express.RequestHandler = (req, res) => {
         return;
     uploadImages.array('images', 5)(req, res, uploadCallback(async (err: any) => {
         if (err) {
-            res.status(400).json({ error: err.message || 'تعذر رفع الصور، تأكد من الصيغة والحجم.' });
+            res.status(400).json({ error: 'تعذر رفع الصور، تأكد من الصيغة والحجم.' });
             return;
         }
         const files = (req.files as Express.Multer.File[]) || [];
@@ -618,7 +632,7 @@ const handleImageUpload: express.RequestHandler = (req, res) => {
         // Validate binary magic bytes for every file
         const invalidFiles: Express.Multer.File[] = [];
         for (const f of files) {
-            if (!validateMagicBytes(f.path, 'images')) {
+            if (!validateMagicBytes(f.path, 'images') || !await normalizeUploadedImage(f)) {
                 invalidFiles.push(f);
             }
             else {
@@ -669,7 +683,7 @@ const handleVideoUpload: express.RequestHandler = (req, res) => {
             res.status(400).json({
                 error: err.code === 'LIMIT_FILE_SIZE'
                     ? 'حجم الفيديو يتجاوز الحد المسموح (35 ميجابايت).'
-                    : err.message || 'تعذر رفع الفيديو.',
+                    : 'تعذر رفع الفيديو، تأكد من الصيغة والحجم.',
             });
             return;
         }
@@ -678,7 +692,7 @@ const handleVideoUpload: express.RequestHandler = (req, res) => {
             res.status(400).json({ error: 'لم يتم إرفاق أي ملف فيديو.' });
             return;
         }
-        if (!validateMagicBytes(file.path, 'videos')) {
+        if (!validateMagicBytes(file.path, 'videos') || !await validateUploadedVideo(file)) {
             try {
                 fs.unlinkSync(file.path);
             }
@@ -844,6 +858,9 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     if (!cat) {
         errors.category_id = 'يرجى اختيار القسم المناسب.';
     }
+    const service = isMaintenance(cat);
+    let serviceDetails = null;
+    if(service){try{serviceDetails=cleanServiceDetails(req.body?.service_details);}catch(error){errors.service_details=(error as Error).message;}}
     const cleanTitle = String(title || '').trim().slice(0, 120);
     if (cleanTitle.length < 3) {
         errors.title = cat?.is_parts_or_accessories
@@ -851,7 +868,7 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
             : 'يرجى إدخال اسم الدراجة (3 أحرف على الأقل).';
     }
     const parsedYear = model_year !== null && model_year !== undefined && model_year !== '' ? Number(model_year) : null;
-    if (!cat?.is_parts_or_accessories) {
+    if (!cat?.is_parts_or_accessories && !service) {
         if (parsedYear === null || Number.isNaN(parsedYear) || parsedYear < 1970 || parsedYear > new Date().getFullYear() + 1) {
             errors.model_year = 'يرجى إدخال سنة صنع صحيحة.';
         }
@@ -867,11 +884,11 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     if (parsedWatts !== null && (Number.isNaN(parsedWatts) || parsedWatts < 100 || parsedWatts > 20000)) {
         errors.motor_watts = 'قدرة المحرك الكهربائي (واط) يجب أن تكون بين 100 و 20000.';
     }
-    if (condition !== 'new' && condition !== 'used') {
+    if (!service && condition !== 'new' && condition !== 'used') {
         errors.condition = 'يرجى تحديد الحالة (جديدة أو مستعملة).';
     }
-    const parsedPrice = Number(price_iqd);
-    if (!Number.isInteger(parsedPrice) || parsedPrice < 1 || parsedPrice > 1000000000) {
+    const parsedPrice = service && (price_iqd === null || price_iqd === undefined || price_iqd === '') ? 0 : Number(price_iqd);
+    if (!Number.isInteger(parsedPrice) || parsedPrice < (service ? 0 : 1) || parsedPrice > 1000000000) {
         errors.price_iqd = 'يرجى إدخال السعر كرقم صحيح.';
     }
     const cleanPhone = normalizePhoneServer(phone);
@@ -910,20 +927,25 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
         res.status(400).json({ error: 'توجد حقول تتطلب المراجعة.', fieldErrors: errors });
         return;
     }
+    const created = await db.transaction(async tx => {
     const uploadOwnerHash = getOwnerCookieHash(req);
-    for (const url of [...cleanImages.map(i => i.url), ...(cleanVideoUrl ? [cleanVideoUrl] : [])]) {
+    for (const url of [...cleanImages.map(i => i.url), ...(cleanVideoUrl ? [cleanVideoUrl] : [])].sort()) {
         if (!url.startsWith('/uploads/'))
             continue;
-        const asset = await db.prepare('SELECT upload_token_hash,listing_id FROM media_assets WHERE filename=?').get(path.basename(url));
-        if (!asset || asset.listing_id || !uploadOwnerHash || !safeEqualStrings(asset.upload_token_hash, uploadOwnerHash)) {
+        const asset = await tx.prepare('SELECT upload_token_hash,listing_id,kind FROM media_assets WHERE filename=? FOR UPDATE').get(path.basename(url));
+        if (!asset || asset.kind !== (url.startsWith('/uploads/images/') ? 'images' : 'videos') || asset.listing_id || !uploadOwnerHash || !safeEqualStrings(asset.upload_token_hash, uploadOwnerHash)) {
             res.status(403).json({ error: 'لا يمكنك استخدام ملفات رفعها مستخدم آخر.' });
             return;
         }
     }
+    const duplicateKey=BigInt.asIntN(64,BigInt('0x'+sha256(JSON.stringify([cleanPhone,cleanTitle,cleanDesc,cat.id,parsedPrice])).slice(0,16))).toString();
+    await tx.prepare('SELECT pg_advisory_xact_lock(?::bigint)').get(duplicateKey);
+    const duplicate=await tx.prepare("SELECT id FROM listings WHERE phone=? AND title=? AND description=? AND category_id=? AND price_iqd=? AND status<>'rejected' AND created_at>=to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' - INTERVAL '24 hours','YYYY-MM-DD HH24:MI:SS') LIMIT 1").get(cleanPhone,cleanTitle,cleanDesc,cat.id,parsedPrice);
+    if(duplicate){res.status(409).json({error:'يوجد إعلان مطابق أُضيف خلال آخر 24 ساعة.'});return;}
     const ownerToken = generateToken(24);
     const ownerCode = generateOwnerCode();
     const initialStatus = 'pending'; // Exclusively pending on creation; Admin alone can approve!
-    const result = await db
+    const result = await tx
         .prepare(`
       INSERT INTO listings (
         title, brand, category_id, governorate, area, model_year, engine_cc, motor_watts, condition,
@@ -931,35 +953,38 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
         status, is_demo, owner_token_hash, owner_code_hash
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
     `)
-        .run(cleanTitle, String(brand || '').trim().slice(0, 80), cat.id, String(governorate).trim().slice(0, 60), String(area || '').trim().slice(0, 80), parsedYear, parsedCc ? Math.round(parsedCc) : null, parsedWatts ? Math.round(parsedWatts) : null, condition, Math.round(parsedPrice), negotiable ? 1 : 0, cleanPhone, cleanDesc, String(keywords || '').trim().slice(0, 300), JSON.stringify(cleanImages), cleanVideoUrl, initialStatus, sha256(ownerToken), sha256(ownerCode));
+        .run(cleanTitle, String(brand || '').trim().slice(0, 80), cat.id, String(governorate).trim().slice(0, 60), String(area || '').trim().slice(0, 80), service ? null : parsedYear, service ? null : parsedCc ? Math.round(parsedCc) : null, service ? null : parsedWatts ? Math.round(parsedWatts) : null, service ? 'used' : condition, Math.round(parsedPrice), (service && parsedPrice === 0) || negotiable ? 1 : 0, cleanPhone, cleanDesc, String(keywords || '').trim().slice(0, 300), JSON.stringify(cleanImages), cleanVideoUrl, initialStatus, sha256(ownerToken), sha256(ownerCode));
     const listingId = Number(result.lastInsertRowid);
+    if(serviceDetails) await tx.prepare('UPDATE listings SET service_details=?::jsonb WHERE id=?').run(JSON.stringify(serviceDetails),listingId);
     // Link uploaded media assets to this listing and grant owner cookie preview access
     const ownerSid = getOrCreateOwnerMediaCookie(req, res);
     const ownerSidHash = sha256(ownerSid);
-    await db.prepare(`INSERT OR IGNORE INTO owner_media_grants (token_hash, listing_id) VALUES (?, ?)`).run(ownerSidHash, listingId);
+    await tx.prepare(`INSERT OR IGNORE INTO owner_media_grants (token_hash, listing_id) VALUES (?, ?)`).run(ownerSidHash, listingId);
     for (const img of cleanImages) {
         if (img.url.startsWith('/uploads/images/')) {
             const fn = path.basename(img.url);
-            await db.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'images'`).run(listingId, fn);
+            await tx.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'images'`).run(listingId, fn);
         }
     }
     if (cleanVideoUrl && cleanVideoUrl.startsWith('/uploads/videos/')) {
         const fn = path.basename(cleanVideoUrl);
-        await db.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'videos'`).run(listingId, fn);
+        await tx.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'videos'`).run(listingId, fn);
     }
-    await db.prepare(`INSERT INTO admin_notifications (type, title, body, target_section, target_id) VALUES (?, ?, ?, ?, ?)`).run('new_listing', 'طلب نشر دراجة/منتج جديد قيد المراجعة', `${cleanTitle} · ${String(governorate).trim()}`, 'pending', listingId);
-    const createdRow = await db
+    await tx.prepare(`INSERT INTO admin_notifications (type, title, body, target_section, target_id) VALUES (?, ?, ?, ?, ?)`).run('new_listing', 'طلب نشر دراجة/منتج جديد قيد المراجعة', `${cleanTitle} · ${String(governorate).trim()}`, 'pending', listingId);
+    const createdRow = await tx
         .prepare(`
       SELECT l.*, c.name_ar as category_name, c.slug as category_slug, c.is_parts_or_accessories
       FROM listings l JOIN categories c ON c.id = l.category_id
       WHERE l.id = ?
     `)
         .get(listingId);
-    res.status(201).json({
+    return {
         listing: formatListingRow(createdRow),
         ownerToken,
         ownerCode,
+    };
     });
+    if (created) res.status(201).json(created);
 }));
 // Rate limit owner code verification to prevent brute force
 const ownerCodeAttempts = new Map<string, {
@@ -967,6 +992,11 @@ const ownerCodeAttempts = new Map<string, {
     windowStart: number;
     lockedUntil: number;
 }>();
+setInterval(() => {
+ const now=Date.now();
+ for(const [key,value] of uploadRateLimits)if(now-value.windowStart>15*60*1000)uploadRateLimits.delete(key);
+ for(const [key,value] of ownerCodeAttempts)if(now-value.windowStart>15*60*1000&&value.lockedUntil<=now)ownerCodeAttempts.delete(key);
+},60000).unref();
 app.post('/api/listings/:id/verify-owner', asyncRoute(async (req, res) => {
     if (!verifySameOrigin(req)) {
         res.status(403).json({ error: 'مصدر الطلب غير مصرح به.' });
@@ -979,6 +1009,7 @@ app.post('/api/listings/:id/verify-owner', asyncRoute(async (req, res) => {
     }
     const key = `${getClientIp(req)}:${id}`;
     const now = Date.now();
+    if (ownerCodeAttempts.size >= 10000 && !ownerCodeAttempts.has(key)) {res.status(429).json({error:'طلبات كثيرة.'});return;}
     const rec = ownerCodeAttempts.get(key);
     if (rec && rec.lockedUntil > now) {
         res.status(429).json({ error: 'تم تجاوز عدد المحاولات المسموح به، حاول لاحقاً.' });
@@ -1053,7 +1084,8 @@ app.patch('/api/listings/:id/status', asyncRoute(async (req, res) => {
         res.status(400).json({ error: 'الحالة غير صالحة.' });
         return;
     }
-    await db.prepare(`UPDATE listings SET status = ?, updated_at = datetime('now') WHERE id = ?`).run(nextStatus, id);
+    const changed = await db.prepare("UPDATE listings SET status = ?, updated_at = datetime('now') WHERE id = ? AND (? = 'admin' OR status IN ('approved','sold'))").run(nextStatus,id,role);
+    if(!changed.changes){res.status(403).json({error:'تغيرت صلاحية المنشور؛ أعد تحميله.'});return;}
     if (role === 'admin') {
         await logAudit('listing_status_changed', 'admin', getClientIp(req), 'listing', String(id), `status=${nextStatus}`);
     }
@@ -1093,6 +1125,10 @@ app.patch('/api/listings/:id', asyncRoute(async (req, res) => {
         }
     }
     const body = req.body || {};
+    const category=await db.prepare('SELECT slug FROM categories WHERE id=?').get(row.category_id);
+    const service=isMaintenance(category);
+    let serviceDetails=row.service_details;
+    if(service){try{serviceDetails=cleanServiceDetails(body.service_details===undefined?row.service_details:body.service_details);}catch(error){res.status(400).json({error:(error as Error).message});return;}}
     const title = body.title !== undefined ? String(body.title).trim().slice(0, 120) : row.title;
     const brand = body.brand !== undefined ? String(body.brand).trim().slice(0, 80) : row.brand;
     const price_iqd = body.price_iqd !== undefined ? Number(body.price_iqd) : row.price_iqd;
@@ -1112,7 +1148,11 @@ app.patch('/api/listings/:id', asyncRoute(async (req, res) => {
         : row.status;
     if (title.length < 3 ||
         !Number.isInteger(price_iqd) ||
-        price_iqd < 1 ||
+        price_iqd < (service ? 0 : 1) || price_iqd > 1000000000 ||
+        !governorate.trim() ||
+        (model_year !== null && (!Number.isInteger(model_year) || model_year < 1970 || model_year > new Date().getFullYear() + 1)) ||
+        (engine_cc !== null && (!Number.isInteger(engine_cc) || engine_cc < 30 || engine_cc > 2500)) ||
+        (motor_watts !== null && (!Number.isInteger(motor_watts) || motor_watts < 100 || motor_watts > 20000)) ||
         description.length < 10 ||
         !/^07[3-9]\d{8}$/.test(phone)) {
         res.status(400).json({ error: 'يرجى التحقق من صحة البيانات المدخلة.' });
@@ -1122,9 +1162,9 @@ app.patch('/api/listings/:id', asyncRoute(async (req, res) => {
     UPDATE listings
     SET title = ?, brand = ?, price_iqd = ?, negotiable = ?, area = ?, governorate = ?,
         description = ?, keywords = ?, model_year = ?, engine_cc = ?, motor_watts = ?,
-        condition = ?, phone = ?, status = ?, updated_at = datetime('now')
+        condition = ?, phone = ?, service_details = ?::jsonb, status = CASE WHEN ? = 'admin' THEN ? ELSE status END, updated_at = datetime('now')
     WHERE id = ?
-  `).run(title, brand, Math.round(price_iqd), negotiable, area, governorate, description, keywords, model_year, engine_cc ? Math.round(engine_cc) : null, motor_watts ? Math.round(motor_watts) : null, condition, phone, status, id);
+  `).run(title, brand, Math.round(price_iqd), negotiable, area, governorate, description, keywords, service?null:model_year, service?null:engine_cc ? Math.round(engine_cc) : null, service?null:motor_watts ? Math.round(motor_watts) : null, condition, phone, service?JSON.stringify(serviceDetails):null, role, status, id);
     if (role === 'admin') {
         await logAudit('listing_updated', 'admin', getClientIp(req), 'listing', String(id));
     }
@@ -1441,6 +1481,8 @@ app.patch('/api/admin/categories/:id', asyncRoute(requireAdmin), asyncRoute(asyn
 }));
 app.delete('/api/admin/categories/:id', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
     const id = Number(req.params.id);
+    const permanent=await db.prepare('SELECT slug FROM categories WHERE id=?').get(id);
+    if(isMaintenance(permanent)){res.status(403).json({error:'قسم صيانة الدراجات دائم ولا يمكن حذفه.'});return;}
     const count = (await db.prepare(`SELECT COUNT(*) as cnt FROM listings WHERE category_id = ?`).get(id) as {
         cnt: number;
     }).cnt;
@@ -1453,6 +1495,10 @@ app.delete('/api/admin/categories/:id', asyncRoute(requireAdmin), asyncRoute(asy
     res.json({ ok: true });
 }));
 // Admin Sliders
+function sanitizeSliderImage(value: unknown): string | null {
+    if (typeof value === 'string' && /^\/marketing\/slider-v1\/(?:0[1-9]|1[0-9]|20)\.webp$/.test(value)) return value;
+    return sanitizeMediaUrl(value, 'image');
+}
 app.get('/api/admin/sliders', asyncRoute(requireAdmin), asyncRoute(async (_req, res) => {
     const rows = await db.prepare(`SELECT * FROM sliders ORDER BY sort_order ASC, id ASC`).all();
     res.json(rows.map((r: any) => ({ ...r, is_active: Boolean(r.is_active) })));
@@ -1460,7 +1506,7 @@ app.get('/api/admin/sliders', asyncRoute(requireAdmin), asyncRoute(async (_req, 
 app.post('/api/admin/sliders', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {
     const title = String(req.body?.title || '').trim().slice(0, 120);
     const subtitle = String(req.body?.subtitle || '').trim().slice(0, 240);
-    const image_url = sanitizeMediaUrl(req.body?.image_url, 'image');
+    const image_url = sanitizeSliderImage(req.body?.image_url);
     const link_category_id = req.body?.link_category_id ? Number(req.body.link_category_id) : null;
     const sort_order = Number(req.body?.sort_order || 1);
     const is_active = req.body?.is_active !== false ? 1 : 0;
@@ -1484,7 +1530,7 @@ app.patch('/api/admin/sliders/:id', asyncRoute(requireAdmin), asyncRoute(async (
     }
     const title = req.body?.title !== undefined ? String(req.body.title).trim().slice(0, 120) : existing.title;
     const subtitle = req.body?.subtitle !== undefined ? String(req.body.subtitle).trim().slice(0, 240) : existing.subtitle;
-    const image_url = req.body?.image_url !== undefined ? sanitizeMediaUrl(req.body.image_url, 'image') : existing.image_url;
+    const image_url = req.body?.image_url !== undefined ? sanitizeSliderImage(req.body.image_url) : existing.image_url;
     if (!title || !image_url) {
         res.status(400).json({ error: 'عنوان الشريحة أو رابط الصورة غير صالح.' });
         return;
@@ -1626,8 +1672,8 @@ app.post('/api/admin/settings/pin', asyncRoute(requireAdmin), asyncRoute(async (
         res.status(403).json({ error: 'الرمز الحالي غير صحيح.' });
         return;
     }
-    if (newPin.length < 6 || newPin.length > 128) {
-        res.status(400).json({ error: 'يجب أن يتكون الرمز أو عبارة المرور الجديدة من 6 إلى 128 خانة.' });
+    if (newPin.length < 12 || newPin.length > 128) {
+        res.status(400).json({ error: 'يجب أن يتكون الرمز أو عبارة المرور الجديدة من 12 إلى 128 خانة.' });
         return;
     }
     const newHash = hashPassword(newPin);
@@ -1821,7 +1867,10 @@ app.use('/admin', asyncRoute(async (req, res, next) => {
 }));
 // Global safe error handler (never leaks stack traces or DB internals)
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
-    console.error('[Server Error]', err?.message || 'Unknown internal error');
+    console.error('[Server Error] Request failed; sensitive details suppressed');
+    if (res.headersSent) return;
+    if (err?.type === 'entity.parse.failed') {res.status(400).json({error:'JSON غير صالح.'});return;}
+    if (err?.type === 'entity.too.large') {res.status(413).json({error:'حجم الطلب يتجاوز الحد المسموح.'});return;}
     if (res.headersSent)
         return;
     res.status(500).json({ error: 'حدث خطأ داخلي في الخادم، يرجى المحاولة لاحقاً.' });
@@ -1857,4 +1906,4 @@ async function startServer() {
     process.once('SIGTERM', shutdown);
     process.once('SIGINT', shutdown);
 }
-startServer().catch((error) => { console.error(error); process.exit(1); });
+startServer().catch(() => { console.error('Server startup failed; sensitive details suppressed'); process.exit(1); });

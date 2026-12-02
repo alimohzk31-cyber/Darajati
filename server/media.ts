@@ -6,10 +6,11 @@ const storage=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE
 const bucket=process.env.SUPABASE_MEDIA_BUCKET||'darajati-media';
 export function uploadCallback(callback:(error:any)=>Promise<void>,res:any){return(error:any)=>{void callback(error).catch(()=>{if(!res.headersSent)res.status(503).json({error:'تعذر حفظ الملف في التخزين الدائم. أعد المحاولة عند عودة الاتصال.'});});};}
 export async function uploadMedia(file:{path:string;filename:string;mimetype:string},kind:'images'|'videos'){
+ try {
  const bytes=await fs.readFile(file.path);
  const {error}=await storage.from(bucket).upload(`uploads/${kind}/${file.filename}`,bytes,{contentType:file.mimetype,upsert:false});
  if(error)throw new Error('Unable to save media to permanent storage');
- await fs.unlink(file.path);
+ } finally {await fs.unlink(file.path).catch(()=>{});}
 }
 const downloads=new Map<string,Promise<Buffer|null>>();
 const recent=new Map<string,{bytes:Buffer;expires:number}>();

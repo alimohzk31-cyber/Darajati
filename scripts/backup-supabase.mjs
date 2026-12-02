@@ -12,6 +12,8 @@ try{await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');const 
 const storage=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}}).storage.from(process.env.SUPABASE_MEDIA_BUCKET||'darajati-media');
 const objects=[];
 async function walk(prefix=''){let offset=0;while(true){const {data,error}=await storage.list(prefix,{limit:100,offset});if(error)throw error;for(const item of data){const key=prefix?prefix+'/'+item.name:item.name;if(!item.id)await walk(key);else{const {data:blob,error}=await storage.download(key);if(error)throw error;const bytes=Buffer.from(await blob.arrayBuffer());const file=path.join(target,'media',...key.split('/'));if(!file.startsWith(target+path.sep))throw new Error('Unsafe object key');fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,bytes);objects.push({key,bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')});}}if(data.length<100)break;offset+=100;}}
-await walk();fs.writeFileSync(path.join(target,'schema.sql'),fs.readFileSync('supabase/migrations/202611290001_runtime_schema.sql','utf8')+'\n'+fs.readFileSync('supabase/migrations/202611290002_publication_time.sql','utf8'));
+await walk();
+const migrations=fs.readdirSync('supabase/migrations').filter(name=>/^\d+_.*\.sql$/.test(name)&&name>='202611290001').sort();
+fs.writeFileSync(path.join(target,'schema.sql'),migrations.map(name=>fs.readFileSync(path.join('supabase/migrations',name),'utf8')).join('\n'));
 fs.writeFileSync(path.join(target,'manifest.json'),JSON.stringify({createdAt:new Date().toISOString(),counts,objects},null,2));
 console.log(JSON.stringify({backup:target,counts,verifiedObjects:objects.length}));

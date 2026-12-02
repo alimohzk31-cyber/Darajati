@@ -1,3 +1,6 @@
+import {MAINTENANCE_SERVICES} from '../shared/maintenance';
+import {AppSettings} from './components/AppSettings';
+import {Wrench} from 'lucide-react';
 import {loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline,runOfflineSmartSearch} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
@@ -55,6 +58,7 @@ import {
 import { purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
 import { HeroSlider } from './components/HeroSlider';
+import { marketingSlides } from './data/marketingSlides';
 import { ListingCard } from './components/ListingCard';
 import { LatestListings } from './components/LatestListings';
 import { BottomNav } from './components/BottomNav';
@@ -103,7 +107,7 @@ export default function App() {
 
   // Core data
   const [categories, setCategories] = useState<Category[]>(() => loadPublicOfflineCache()?.categories || []);
-  const [sliders, setSliders] = useState<SliderItem[]>(() => loadPublicOfflineCache()?.sliders || []);
+  const [sliders, setSliders] = useState<SliderItem[]>(() => loadPublicOfflineCache()?.sliders || marketingSlides);
   const [listings, setListings] = useState<Listing[]>(() => loadPublicOfflineCache()?.listings || []);
   const [loadingListings, setLoadingListings] = useState(() => !hasSavedOfflineBrowseData());
   const [listingsError, setListingsError] = useState<string | null>(null);
@@ -907,6 +911,7 @@ export default function App() {
               </div>
 
               {/* Governorate Selector */}
+              <div className="flex items-center gap-2 shrink-0"><AppSettings/>
               <div className="relative flex items-center">
                 <MapPin className="w-4 h-4 text-[#F96B11] absolute right-2.5 pointer-events-none" />
                 <select
@@ -928,6 +933,7 @@ export default function App() {
               </div>
             </div>
 
+            </div>
             {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
             <div ref={searchBoxRef} className="relative z-30">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -1091,7 +1097,7 @@ export default function App() {
                               </p>
                             </div>
                             <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {formatPriceIQD(item.price_iqd)} د.ع
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
                             </span>
                           </button>
                         ))}
@@ -1290,7 +1296,7 @@ export default function App() {
                               </p>
                             </div>
                             <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {formatPriceIQD(item.price_iqd)} د.ع
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
                             </span>
                           </button>
                         ))}
@@ -1357,6 +1363,7 @@ export default function App() {
         {((route.type === 'tab' && route.tab === 'home') ||
           route.type === 'category_detail') && (
           <>
+            {route.type==='category_detail'&&route.category.slug==='maintenance'&&<label className="block text-sm font-bold text-[#0D2545]">نوع خدمة الصيانة<select aria-label="تصفية نوع خدمة الصيانة" className="mt-2 w-full h-11 px-3 rounded-xl bg-white border border-slate-200" value={MAINTENANCE_SERVICES.includes(searchInput as typeof MAINTENANCE_SERVICES[number])?searchInput:''} onChange={e=>setSearchInput(e.target.value)}><option value="">جميع خدمات الصيانة</option>{MAINTENANCE_SERVICES.map(type=><option key={type}>{type}</option>)}</select></label>}
             {/* Section Title + Filter/Sort Toolbar */}
             <section className="space-y-3">
               <div className="flex items-center justify-between gap-3">

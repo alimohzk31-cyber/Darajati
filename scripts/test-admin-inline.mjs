@@ -1,3 +1,4 @@
+import {qaDatabaseSsl} from './qa-database.mjs';
 import 'dotenv/config';
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -10,7 +11,7 @@ import {createClient} from '@supabase/supabase-js';
 export const base='http://localhost:3002';
 const stateFile='.test-production/admin-inline-qa-secret.json';
 const reportFile='.test-production/admin-inline-browser-results.json';
-const pool=()=>new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:{rejectUnauthorized:true,ca:fs.readFileSync('supabase-root.crt','utf8')},max:1});
+const pool=()=>new pg.Pool({connectionString:process.env.DATABASE_URL,ssl:qaDatabaseSsl(),max:1});
 export const image=async color=>sharp({create:{width:96,height:96,channels:3,background:color}}).jpeg({quality:85}).toBuffer();
 export const video=()=>fs.readFileSync(process.env.TEST_VIDEO_FIXTURE||'.test-production/diagnostic-video.webm');
 export async function setup(){
@@ -36,7 +37,7 @@ export async function call(api,method,path,options={},status=200){
  return response.json();
 }
 export async function makeFixtures(api,count=6){
- const categories=await call(api,'get','/api/categories');const prefix='QA-INLINE-'+Date.now();const items=[],keys=new Set();
+ const categories=(await call(api,'get','/api/categories')).filter(category=>category.slug!=='maintenance');const prefix='QA-INLINE-'+Date.now();const items=[],keys=new Set();
  const upload=await image('#237aca');
  try{for(let index=0;index<Math.min(count,categories.length);index++){
   const uploaded=await call(api,'post','/api/upload/images',{multipart:{images:{name:'qa.jpg',mimeType:'image/jpeg',buffer:upload}}});uploaded.urls.forEach(url=>keys.add(url.slice(1)));

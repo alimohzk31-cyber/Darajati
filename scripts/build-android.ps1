@@ -20,8 +20,14 @@ try {
     try {
         $tasks=if($DebugOnly){@('assembleDebug','lintDebug')}else{@('assembleRelease','bundleRelease','lintRelease')}
         # Relative classpath avoids Java's native Windows argument conversion for Arabic paths.
-        & (Join-Path $java 'bin\java.exe') -classpath 'gradle/wrapper/gradle-wrapper.jar' org.gradle.wrapper.GradleWrapperMain -p . @tasks --console plain
-        if($LASTEXITCODE -ne 0){throw 'Android build failed. Signing credentials were not printed.'}
+        $previousActionPreference=$ErrorActionPreference
+        try {
+            # Java warnings on stderr are not Gradle failures in Windows PowerShell.
+            $ErrorActionPreference='Continue'
+            & (Join-Path $java 'bin\java.exe') -classpath 'gradle/wrapper/gradle-wrapper.jar' org.gradle.wrapper.GradleWrapperMain -p . @tasks --console plain
+            $gradleExitCode=$LASTEXITCODE
+        } finally { $ErrorActionPreference=$previousActionPreference }
+        if($gradleExitCode -ne 0){throw 'Android build failed. Signing credentials were not printed.'}
         if(-not $DebugOnly){
             $output=Join-Path $project 'release\android'
             New-Item -ItemType Directory -Path $output -Force | Out-Null

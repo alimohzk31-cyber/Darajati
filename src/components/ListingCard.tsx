@@ -99,7 +99,7 @@ export function ListingCard({
 
           {/* Unboxed clean metadata line (zero-pill discipline) */}
           {layout !== 'default' ? <p className="listing-card__metadata mt-0.5 text-xs text-slate-500">
-            {[layout === 'wide' ? listing.category_name : null,
+            {[listing.category_slug==='maintenance'?listing.service_details?.service_type:layout === 'wide' ? listing.category_name : null,
               listing.engine_cc ? `${listing.engine_cc} سي سي` : listing.motor_watts ? `${listing.motor_watts} واط` : null,
               listing.model_year].filter(Boolean).join(' · ')}
           </p> : <p className="listing-card__metadata mt-0.5 text-xs text-slate-500 truncate">
@@ -128,17 +128,17 @@ export function ListingCard({
               </>
             ) : null}
             <span aria-hidden="true"> · </span>
-            <span>{listing.condition === 'new' ? 'جديدة' : 'مستعملة'}</span>
+            <span>{listing.category_slug==='maintenance'?listing.service_details?.service_type:listing.condition === 'new' ? 'جديدة' : 'مستعملة'}</span>
           </p>}
         </div>
 
         <div className="mt-2 sm:mt-3">
           <div className="flex items-baseline gap-1.5 flex-wrap">
             <span className="listing-card__price text-[#F96B11] font-extrabold text-[15px] sm:text-lg tabular-nums">
-              {formatPriceIQD(listing.price_iqd)}
+              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)}
             </span>
             <span className="listing-card__currency text-[#F96B11] font-bold text-xs sm:text-sm">
-              {layout === 'compact' ? 'دينار' : 'دينار عراقي'}
+              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'':layout === 'compact' ? 'دينار' : 'دينار عراقي'}
             </span>
             {listing.negotiable && (
               <span className="listing-card__negotiable text-[11px] text-slate-500 font-medium">
