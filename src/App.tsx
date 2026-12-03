@@ -912,13 +912,17 @@ export default function App() {
 
               {/* Governorate Selector */}
               <div className="flex items-center gap-2 shrink-0"><AppSettings/>
-              <div className="relative flex items-center">
-                <MapPin className="w-4 h-4 text-[#F96B11] absolute right-2.5 pointer-events-none" />
+              <div className="governorate-picker">
+                <span className="governorate-picker__label" aria-hidden="true">
+                  <MapPin className="text-[#F96B11]" />
+                  <span>{governorate || 'جميع المحافظات'}</span>
+                  <ChevronDown className="text-white/80" />
+                </span>
                 <select
                   aria-label="اختر المحافظة"
                   value={governorate}
                   onChange={(e) => handleGovernorateChange(e.target.value)}
-                  className="appearance-none bg-white/10 hover:bg-white/15 text-white text-xs sm:text-sm font-bold pr-8 pl-7 h-10 rounded-xl border border-white/15 focus:outline-none focus:ring-2 focus:ring-[#F96B11] cursor-pointer"
+                  className="governorate-picker__control"
                 >
                   <option value="جميع المحافظات" className="text-[#0D2545]">
                     جميع المحافظات
@@ -929,7 +933,6 @@ export default function App() {
                     </option>
                   ))}
                 </select>
-                <ChevronDown className="w-4 h-4 text-white/80 absolute left-2 pointer-events-none" />
               </div>
             </div>
 
