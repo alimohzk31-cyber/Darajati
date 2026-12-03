@@ -22,5 +22,5 @@ const raceModeration=async(statusOnly)=>{await call(api,'patch','/api/listings/'
 await raceModeration(false);await raceModeration(true);pass('Deterministic database-lock races prove owner edits and status changes cannot undo administrator rejection');
 for(let i=0;i<13;i++){const r=await foreign.post(base+'/api/reports',{headers:{Origin:base,'X-Requested-With':'Darajati-Client'},data:{}});assert.ok([400,429].includes(r.status()));if(i===12){assert.equal(r.status(),429);assert.ok(r.headers()['retry-after']);}}pass('Report spam is rejected with 429 and Retry-After before database insertion');
 report.success=true;
-}catch(e){report.success=false;report.error=e.code||e.message;console.error('FAIL: '+report.error);process.exitCode=1;}
+}catch(e){report.success=false;report.error=e.message;console.error('FAIL: '+report.error);process.exitCode=1;}
 finally{if(api)try{await cleanup(api,fixture);}catch{report.cleanupError=true;process.exitCode=1;}if(pool)await pool.end();for(const c of [admin,owner,foreign])if(c)await c.dispose();await restore();fs.writeFileSync('.test-production/security-audit/workflows.json',JSON.stringify(report,null,2));}

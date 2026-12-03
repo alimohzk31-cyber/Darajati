@@ -235,6 +235,10 @@ export function formatPriceIQD(price: number): string {
   return new Intl.NumberFormat('en-US').format(Math.max(0, Math.round(price)));
 }
 
+export function formatPriceThousands(price: number): string {
+  return new Intl.NumberFormat('en-US', {maximumFractionDigits: 3}).format(Math.max(0, price) / 1000);
+}
+
 export function formatArabicDate(dateStr: string): string {
   try {
     const date = new Date(dateStr.includes('T') ? dateStr : `${dateStr}Z`);

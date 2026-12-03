@@ -149,6 +149,7 @@ export async function checkServerReachable(): Promise<boolean> {
 }
 
 export interface AddListingDraft {
+  price_unit?: 'thousands';
   service_details?: ServiceDetails;
   governorate: string;
   title: string;
@@ -283,6 +284,17 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
 // Client-side image compression using Canvas (max 1600px, WebP/JPEG 0.82)
 export async function compressImageFile(file: File): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
+  if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
+    const compressed = await new Promise<File | null>(resolve => {
+      const worker = new Worker(new URL('./imageCompression.worker.ts', import.meta.url), {type: 'module'});
+      const finish = (result: File | null) => { clearTimeout(timer); worker.terminate(); resolve(result); };
+      const timer = setTimeout(() => finish(null), 30000);
+      worker.onerror = () => finish(null);
+      worker.onmessage = ({data}) => finish(data.error ? null : new File([data.blob], file.name.replace(/\.[^.]+$/, '') + (data.blob.type === 'image/webp' ? '.webp' : file.name.slice(file.name.lastIndexOf('.'))), {type: data.blob.type}));
+      worker.postMessage(file);
+    });
+    if (compressed) return compressed;
+  }
   return new Promise((resolve) => {
     const img = new Image();
     const objectUrl = URL.createObjectURL(file);
@@ -327,21 +339,41 @@ export async function compressImageFile(file: File): Promise<File> {
   });
 }
 
-export async function uploadImagesApi(files: File[], options: {adminMode?: boolean} = {}): Promise<string[]> {
-  if (files.length > 5) {
-    throw new ApiError('يمكن إضافة خمس صور كحد أقصى.', 400);
+export async function uploadImagesApi(files: File[], options: {adminMode?: boolean; onProgress?: (percent: number) => void} = {}): Promise<string[]> {
+  if (files.length > 3) {
+    throw new ApiError('يمكن إضافة 3 صور كحد أقصى.', 400);
   }
   if (!options.adminMode && !(await checkServerReachable())) {
     throw new ApiError('إضافة دراجة تحتاج اتصالًا بالإنترنت', 0, undefined, true);
   }
-  const compressed = await Promise.all(files.map(compressImageFile));
+  // Process one full-resolution bitmap at a time to bound mobile memory.
+  const compressed: File[] = [];
+  for (const file of files) compressed.push(await compressImageFile(file));
   const formData = new FormData();
   for (const f of compressed) {
     formData.append('images', f);
   }
-  const data = await requestJson<{ urls: string[] }>(options.adminMode ? '/api/admin/upload/images' : '/api/upload/images', {
-    method: 'POST',
-    body: formData,
+  const data = await new Promise<{urls: string[]} >((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', apiUrl(options.adminMode ? '/api/admin/upload/images' : '/api/upload/images'));
+    xhr.withCredentials = true;
+    xhr.timeout = 120000;
+    xhr.setRequestHeader('X-Requested-With', 'Darajati-Client');
+    if (adminCsrfToken) xhr.setRequestHeader('X-CSRF-Token', adminCsrfToken);
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) options.onProgress?.(Math.floor(event.loaded / event.total * 100));
+    };
+    xhr.onerror = xhr.ontimeout = () => reject(new ApiError('تعذر رفع الصور. احتفظنا ببيانات الإعلان؛ أعد المحاولة عند عودة الاتصال.', 0, undefined, true));
+    xhr.onload = () => {
+      let body: any;
+      try { body = JSON.parse(xhr.responseText); } catch { reject(new ApiError('استجابة رفع الصور غير صالحة.', 502)); return; }
+      if (xhr.status < 200 || xhr.status >= 300 || !Array.isArray(body.urls)) {
+        reject(new ApiError(body.error || 'تعذر حفظ الصور.', xhr.status)); return;
+      }
+      setServerConnectivityState(true);
+      resolve(body);
+    };
+    xhr.send(formData);
   });
   return data.urls;
 }
@@ -544,9 +576,6 @@ export async function createListingApi(payload: {
   images: ListingImage[];
   video_url: string | null;
 }): Promise<{ listing: Listing; ownerToken: string; ownerCode: string }> {
-  if (!(await checkServerReachable())) {
-    throw new ApiError('إضافة دراجة تحتاج اتصالًا بالإنترنت', 0, undefined, true);
-  }
   return requestJson('/api/listings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

@@ -27,7 +27,6 @@ import {
 import {
   AddListingDraft,
   ApiError,
-  checkServerReachable,
   clearAddDraft,
   createListingApi,
   loadAddDraft,
@@ -37,6 +36,7 @@ import {
 } from '../utils/api';
 
 const EMPTY_DRAFT: AddListingDraft = {
+  price_unit: 'thousands',
   governorate: '',
   title: '',
   brand: '',
@@ -72,7 +72,7 @@ export function AddListingModal({
 }) {
   const [form, setForm] = useState<AddListingDraft>(() => {
     const saved = loadAddDraft();
-    if (saved) return { ...EMPTY_DRAFT, ...saved, images: Array.isArray(saved.images) ? saved.images.slice(0, 5) : [] };
+    if (saved) return { ...EMPTY_DRAFT, ...saved, price_unit: 'thousands', price_iqd: saved.price_iqd && saved.price_unit !== 'thousands' ? String(Number(saved.price_iqd.replace(/,/g, '')) / 1000) : saved.price_iqd, images: Array.isArray(saved.images) ? saved.images.slice(0, 3) : [] };
     return {
       ...EMPTY_DRAFT,
       governorate:
@@ -86,6 +86,12 @@ export function AddListingModal({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isUploadingImages, setIsUploadingImages] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const submitLock = useRef(false);
+  const uploadLock = useRef(false);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [pendingImages, setPendingImages] = useState<{file: File; preview: string}[]>([]);
+  const pendingPreviews = useRef<string[]>([]);
+  useEffect(() => () => pendingPreviews.current.forEach(url => URL.revokeObjectURL(url)), []);
   const [createdResult, setCreatedResult] = useState<{
     listing: Listing;
     ownerCode: string;
@@ -160,6 +166,7 @@ export function AddListingModal({
     const fileList = Array.from(e.target.files || []);
     e.target.value = '';
     if (fileList.length === 0) return;
+    if (uploadLock.current || submitLock.current) return;
 
     if (!isOnline) {
       setErrors((prev) => ({
@@ -169,13 +176,24 @@ export function AddListingModal({
       return;
     }
 
-    const remaining = 5 - form.images.length;
+    const remaining = 3 - form.images.length;
     if (remaining <= 0) {
-      setErrors((prev) => ({ ...prev, images: 'الحد الأقصى هو 5 صور.' }));
+      setErrors((prev) => ({ ...prev, images: 'الحد الأقصى هو 3 صور.' }));
       return;
     }
 
     const toUpload = fileList.slice(0, remaining);
+    pendingPreviews.current.forEach(url => URL.revokeObjectURL(url));
+    const pending = toUpload.map(file => ({file, preview: URL.createObjectURL(file)}));
+    pendingPreviews.current = pending.map(image => image.preview);
+    setPendingImages(pending);
+    await uploadSelectedImages(toUpload);
+  };
+
+  const uploadSelectedImages = async (toUpload: File[]) => {
+    if (uploadLock.current || submitLock.current || !isOnline) return;
+    uploadLock.current = true;
+    setUploadProgress(null);
     setIsUploadingImages(true);
     setErrors((prev) => {
       const n = { ...prev };
@@ -184,14 +202,17 @@ export function AddListingModal({
     });
 
     try {
-      const urls = await uploadImagesApi(toUpload);
+      const urls = await uploadImagesApi(toUpload, {onProgress: setUploadProgress});
+      setPendingImages([]);
+      pendingPreviews.current.forEach(url => URL.revokeObjectURL(url));
+      pendingPreviews.current = [];
       setForm((prev) => {
         const hasCover = prev.images.some((i) => i.isCover);
         const added: ListingImage[] = urls.map((url, idx) => ({
           url,
           isCover: !hasCover && idx === 0,
         }));
-        return { ...prev, images: [...prev.images, ...added].slice(0, 5) };
+        return { ...prev, images: [...prev.images, ...added].slice(0, 3) };
       });
     } catch (err: any) {
       setErrors((prev) => ({
@@ -199,6 +220,7 @@ export function AddListingModal({
         images: err?.message || 'فشل رفع الصور، تحقق من الصيغة واتصال الإنترنت.',
       }));
     } finally {
+      uploadLock.current = false;
       setIsUploadingImages(false);
     }
   };
@@ -260,8 +282,8 @@ export function AddListingModal({
       }
     }
 
-    const numericPrice = Number(form.price_iqd.replace(/,/g, '').trim());
-    if (!Number.isInteger(numericPrice) || numericPrice < (isService ? 0 : 1)) {
+    const numericPrice = Number(form.price_iqd.replace(/,/g, '').trim()) * 1000;
+    if (!Number.isSafeInteger(numericPrice) || numericPrice < (isService ? 0 : 1) || numericPrice > 1000000000) {
       nextErrors.price_iqd = 'يرجى إدخال السعر كرقم صحيح.';
     }
 
@@ -284,23 +306,24 @@ export function AddListingModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSubmitting || isUploadingImages) return;
+    if (submitLock.current || uploadLock.current || pendingImages.length) return;
 
     if (!validateForm()) {
       setSubmitError('يرجى تصحيح الحقول المحددة قبل النشر.');
       return;
     }
 
-    if (!isOnline || !(await checkServerReachable())) {
+    if (!isOnline) {
       setSubmitError('إضافة دراجة تحتاج اتصالًا بالإنترنت. تم الاحتفاظ بمسودتك ولن تُحذف.');
       return;
     }
 
+    submitLock.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
 
     try {
-      const numericPrice = Number(form.price_iqd.replace(/,/g, '').trim());
+      const numericPrice = Math.round(Number(form.price_iqd.replace(/,/g, '').trim()) * 1000);
       const res = await createListingApi({
         governorate: form.governorate,
         title: form.title.trim(),
@@ -354,11 +377,13 @@ export function AddListingModal({
           'تعذر إرسال المنشور للخادم. احتفظنا ببياناتك، يرجى المحاولة مرة أخرى.'
       );
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
 
   const closeAndResetResult = () => {
+    if (submitLock.current || uploadLock.current) return;
     setCreatedResult(null);
     onClose();
   };
@@ -704,15 +729,17 @@ export function AddListingModal({
                     <input
                       id="add-price"
                       type="number"
-                      inputMode="numeric"
+                      inputMode="decimal"
+                      step="0.001"
                       value={form.price_iqd}
                       onChange={(e) => updateField('price_iqd', e.target.value)}
                       onFocus={handleInputFocus}
                       placeholder="أدخل السعر"
-                      className={`w-full h-11 px-3.5 rounded-xl border bg-white text-sm text-[#0D2545] tabular-nums placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#F96B11] ${
+                      className={`w-full h-11 pr-3.5 pl-24 rounded-xl border bg-white text-sm text-[#0D2545] tabular-nums placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#F96B11] ${
                         errors.price_iqd ? 'border-red-400' : 'border-slate-200'
                       }`}
                     />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-slate-500 pointer-events-none">ألف دينار</span>
                   </div>
 
                   <label className="inline-flex items-center gap-2 h-11 px-3.5 rounded-xl border border-slate-200 bg-slate-50 cursor-pointer select-none shrink-0">
@@ -794,10 +821,10 @@ export function AddListingModal({
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <span className="text-sm font-bold text-[#0D2545]">
-                    الصور (حتى 5 صور) <span className="text-red-500">*</span>
+                    الصور (حتى 3 صور) <span className="text-red-500">*</span>
                   </span>
                   <span className="text-xs text-slate-500 tabular-nums">
-                    {form.images.length} / 5
+                    {form.images.length + pendingImages.length}/3
                   </span>
                 </div>
 
@@ -812,7 +839,7 @@ export function AddListingModal({
 
                 <button
                   type="button"
-                  disabled={isUploadingImages || form.images.length >= 5}
+                  disabled={isSubmitting || isUploadingImages || pendingImages.length > 0 || form.images.length >= 3}
                   onClick={() => imageInputRef.current?.click()}
                   className={`w-full py-5 px-4 rounded-2xl border-2 border-dashed flex flex-col items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
                     errors.images
@@ -824,7 +851,7 @@ export function AddListingModal({
                     <>
                       <Loader2 className="w-7 h-7 text-[#F96B11] animate-spin" />
                       <span className="text-sm font-bold text-[#0D2545]">
-                        جاري ضغط ورفع الصور...
+                        {uploadProgress === null ? 'جاري ضغط الصور...' : uploadProgress < 100 ? `رفع الصور ${uploadProgress}%` : 'اكتمل الإرسال 100% — جاري تأكيد حفظ الصور...'}
                       </span>
                     </>
                   ) : (
@@ -836,11 +863,18 @@ export function AddListingModal({
                       <span className="text-xs text-slate-500">
                         {isPartsOrAccessories
                           ? 'ارفع صوراً واضحة للقطعة من جهازك (JPG, PNG, WebP)'
-                          : 'ارفع صوراً للدراجة من جهازك (حتى 5 صور — ضغط تلقائي)'}
+                          : 'ارفع صوراً للدراجة من جهازك (حتى 3 صور — ضغط تلقائي)'}
                       </span>
                     </>
                   )}
                 </button>
+                {pendingImages.length > 0 && <div className="mt-3 space-y-2">
+                  <div className="grid grid-cols-3 gap-2">{pendingImages.map(image => <img key={image.preview} src={image.preview} alt="معاينة الصورة المختارة" className="w-full aspect-square object-cover rounded-xl" />)}</div>
+                  {!isUploadingImages && <div className="flex gap-3 text-sm">
+                    <button type="button" disabled={!isOnline} onClick={() => void uploadSelectedImages(pendingImages.map(image => image.file))} className="text-orange-600 font-bold">إعادة رفع الصور المختارة</button>
+                    <button type="button" onClick={() => {setPendingImages([]);pendingPreviews.current.forEach(url => URL.revokeObjectURL(url));pendingPreviews.current=[];}}>إلغاء الصور المختارة</button>
+                  </div>}
+                </div>}
                 {errors.images && (
                   <p className="mt-1 text-xs text-red-600">{errors.images}</p>
                 )}
@@ -898,7 +932,7 @@ export function AddListingModal({
               )}
               <button
                 type="submit"
-                disabled={!isOnline || isSubmitting || isUploadingImages}
+                disabled={!isOnline || isSubmitting || isUploadingImages || pendingImages.length > 0}
                 className="w-full h-12 rounded-xl bg-[#F96B11] hover:bg-[#e55d09] active:scale-[0.99] text-white font-extrabold text-base shadow-md shadow-[#F96B11]/25 flex items-center justify-center gap-2 transition-all disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? (

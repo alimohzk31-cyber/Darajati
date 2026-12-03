@@ -1,6 +1,6 @@
 import React from 'react';
 import { Heart, MapPin } from 'lucide-react';
-import { formatPriceIQD, Listing } from '../types';
+import { formatPriceThousands, Listing } from '../types';
 import { ProgressiveImage } from './BrandLogo';
 
 export function ListingCard({
@@ -135,10 +135,10 @@ export function ListingCard({
         <div className="mt-2 sm:mt-3">
           <div className="flex items-baseline gap-1.5 flex-wrap">
             <span className="listing-card__price text-[#F96B11] font-extrabold text-[15px] sm:text-lg tabular-nums">
-              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)}
+              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'حسب الاتفاق':formatPriceThousands(listing.price_iqd)}
             </span>
             <span className="listing-card__currency text-[#F96B11] font-bold text-xs sm:text-sm">
-              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'':layout === 'compact' ? 'دينار' : 'دينار عراقي'}
+              {listing.category_slug==='maintenance'&&listing.price_iqd===0?'':'ألف دينار'}
             </span>
             {listing.negotiable && (
               <span className="listing-card__negotiable text-[11px] text-slate-500 font-medium">

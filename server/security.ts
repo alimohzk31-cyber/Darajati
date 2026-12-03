@@ -67,7 +67,7 @@ export async function normalizeUploadedImage(file: {
         if (!(format === 'jpeg' ? ['jpg', 'jpeg'] : [format]).includes(ext || ''))
             return false;
         // Decode and rewrite every accepted image: remove metadata and trailing polyglot bytes.
-        const output = await image.rotate().toFormat(format as 'jpeg' | 'png' | 'webp').toBuffer();
+        const output = await image.rotate().resize({width:1600,height:1600,fit:'inside',withoutEnlargement:true}).toFormat(format as 'jpeg' | 'png' | 'webp', {quality:84}).toBuffer();
         if (output.length > 8 * 1024 * 1024)
             return false;
         await fs.writeFile(file.path, output, { mode: 0o640 });

@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import {
   formatArabicDate,
-  formatPriceIQD,
+  formatPriceThousands,
   IRAQI_GOVERNORATES,
   Listing,
   toWhatsAppInternational,
@@ -97,7 +97,7 @@ export function ListingDetailsView({
   const [editMotorWatts, setEditMotorWatts] = useState(
     listing.motor_watts ? String(listing.motor_watts) : ''
   );
-  const [editPrice, setEditPrice] = useState(String(listing.price_iqd));
+  const [editPrice, setEditPrice] = useState(String(listing.price_iqd / 1000));
   const [editNegotiable, setEditNegotiable] = useState(listing.negotiable);
   const [editGov, setEditGov] = useState(listing.governorate);
   const [editArea, setEditArea] = useState(listing.area);
@@ -165,7 +165,7 @@ export function ListingDetailsView({
     window.addEventListener('keydown',handleKey);return()=>window.removeEventListener('keydown',handleKey);
   },[lightboxOpen,activeMediaIdx,mediaItems]);
 
-  const priceLabel=isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)+' دينار عراقي';
+  const priceLabel=isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceThousands(listing.price_iqd)+' ألف دينار';
   const getAuth = () => ({
     ownerToken: adminMode ? undefined : getOwnerTokenForListing(listing.id),
     adminMode,
@@ -248,7 +248,7 @@ export function ListingDetailsView({
           brand: editBrand.trim(),
           engine_cc: editEngineCc.trim() ? Number(editEngineCc.trim()) : null,
           motor_watts: editMotorWatts.trim() ? Number(editMotorWatts.trim()) : null,
-          price_iqd: Number(editPrice),
+          price_iqd: Math.round(Number(editPrice) * 1000),
           negotiable: editNegotiable,
           governorate: editGov,
           area: editArea.trim(),
@@ -561,10 +561,10 @@ export function ListingDetailsView({
                 </h2>
                 <div className="mt-2 flex items-baseline gap-2 flex-wrap">
                   <span className="text-2xl sm:text-3xl font-extrabold text-[#F96B11] tabular-nums">
-                    {isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceIQD(listing.price_iqd)}
+                    {isMaintenance(listing)&&listing.price_iqd===0?'حسب الاتفاق':formatPriceThousands(listing.price_iqd)}
                   </span>
                   <span className="text-sm font-bold text-[#F96B11]">
-                    {isMaintenance(listing)&&listing.price_iqd===0?'':'دينار عراقي'}
+                    {isMaintenance(listing)&&listing.price_iqd===0?'':'ألف دينار'}
                   </span>
                   {listing.negotiable && (
                     <span className="text-xs font-bold text-slate-600">
@@ -829,7 +829,7 @@ export function ListingDetailsView({
                           setEditBrand(listing.brand || '');
                           setEditEngineCc(listing.engine_cc ? String(listing.engine_cc) : '');
                           setEditMotorWatts(listing.motor_watts ? String(listing.motor_watts) : '');
-                          setEditPrice(String(listing.price_iqd));
+                          setEditPrice(String(listing.price_iqd / 1000));
                           setEditNegotiable(listing.negotiable);
                           setEditGov(listing.governorate);
                           setEditArea(listing.area);
@@ -918,8 +918,10 @@ export function ListingDetailsView({
                         <input
                           type="number"
                           value={editPrice}
+                          step="0.001"
+                          aria-label="السعر — ألف دينار"
                           onChange={(e) => setEditPrice(e.target.value)}
-                          placeholder="السعر"
+                          placeholder="السعر — ألف دينار"
                           className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm tabular-nums"
                         />
                         <select

@@ -221,7 +221,19 @@ interface AdminSessionContext {
     csrfToken: string;
     tokenHash: string;
 }
-async function getAdminSession(req: Request, res?: Response, options: {
+// Reuse verification only within this HTTP request, never across requests.
+const requestAdminSessions = new WeakMap<Request, Map<boolean, Promise<AdminSessionContext | null>>>();
+function getAdminSession(req: Request, res?: Response, options: {touchActivity?: boolean} = {}): Promise<AdminSessionContext | null> {
+    let sessions = requestAdminSessions.get(req);
+    if (!sessions) { sessions = new Map(); requestAdminSessions.set(req, sessions); }
+    const touch = options.touchActivity !== false;
+    if (sessions.has(true)) return sessions.get(true)!;
+    if (sessions.has(touch)) return sessions.get(touch)!;
+    const result = readAdminSession(req, res, options);
+    sessions.set(touch, result);
+    return result;
+}
+async function readAdminSession(req: Request, res?: Response, options: {
     touchActivity?: boolean;
 } = {}): Promise<AdminSessionContext | null> {
     const cookies = parseCookies(req);
@@ -619,7 +631,7 @@ const handleImageUpload: express.RequestHandler = (req, res) => {
     }
     if (!checkUploadRateLimit(req, res))
         return;
-    uploadImages.array('images', 5)(req, res, uploadCallback(async (err: any) => {
+    uploadImages.array('images', 3)(req, res, uploadCallback(async (err: any) => {
         if (err) {
             res.status(400).json({ error: 'تعذر رفع الصور، تأكد من الصيغة والحجم.' });
             return;
@@ -656,14 +668,13 @@ const handleImageUpload: express.RequestHandler = (req, res) => {
             res.status(400).json({ error: 'تم رفض الملف: محتوى الصورة غير صالح أو تالف.' });
             return;
         }
-        for (const file of files)
-            await uploadMedia(file, 'images');
+        // All tasks settle before replying; three is the bounded concurrency limit.
+        const uploads = await Promise.allSettled(files.map(file => uploadMedia(file, 'images')));
+        if (uploads.some(result => result.status === 'rejected')) throw new Error('Permanent media upload failed');
         const ownerSid = getOrCreateOwnerMediaCookie(req, res);
         const ownerHash = sha256(ownerSid);
-        const insertMedia = db.prepare(`INSERT OR REPLACE INTO media_assets (filename, kind, upload_token_hash, listing_id) VALUES (?, 'images', ?, NULL)`);
-        for (const f of files) {
-            await insertMedia.run(f.filename, ownerHash);
-        }
+        await db.prepare(`INSERT INTO media_assets (filename, kind, upload_token_hash, listing_id)
+            SELECT unnest(?::text[]), 'images', ?, NULL`).run(files.map(f => f.filename), ownerHash);
         res.json({
             urls: files.map((f) => `/uploads/images/${f.filename}`),
         });
@@ -911,7 +922,7 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
             url: string;
             isCover: boolean;
         } => x !== null)
-            .slice(0, 5)
+            .slice(0, 3)
         : [];
     if (cleanImages.length === 0) {
         errors.images = 'يرجى رفع صورة واحدة على الأقل بصيغة صالحة.';
@@ -919,6 +930,7 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     else if (!cleanImages.some((i) => i.isCover)) {
         cleanImages[0].isCover = true;
     }
+    if (Array.isArray(images) && images.length > 3) errors.images = 'الحد الأقصى هو 3 صور.';
     const cleanVideoUrl = video_url ? sanitizeMediaUrl(video_url, 'video') : null;
     if (video_url && !cleanVideoUrl) {
         errors.video_url = 'رابط الفيديو غير صالح.';
@@ -929,10 +941,12 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     }
     const created = await db.transaction(async tx => {
     const uploadOwnerHash = getOwnerCookieHash(req);
-    for (const url of [...cleanImages.map(i => i.url), ...(cleanVideoUrl ? [cleanVideoUrl] : [])].sort()) {
+    const mediaUrls = [...cleanImages.map(i => i.url), ...(cleanVideoUrl ? [cleanVideoUrl] : [])].filter(url => url.startsWith('/uploads/')).sort();
+    const assets = await tx.prepare('SELECT filename,upload_token_hash,listing_id,kind FROM media_assets WHERE filename=ANY(?::text[]) ORDER BY filename FOR UPDATE').all(mediaUrls.map(url => path.basename(url)));
+    for (const url of mediaUrls) {
         if (!url.startsWith('/uploads/'))
             continue;
-        const asset = await tx.prepare('SELECT upload_token_hash,listing_id,kind FROM media_assets WHERE filename=? FOR UPDATE').get(path.basename(url));
+        const asset = assets.find(asset => asset.filename === path.basename(url));
         if (!asset || asset.kind !== (url.startsWith('/uploads/images/') ? 'images' : 'videos') || asset.listing_id || !uploadOwnerHash || !safeEqualStrings(asset.upload_token_hash, uploadOwnerHash)) {
             res.status(403).json({ error: 'لا يمكنك استخدام ملفات رفعها مستخدم آخر.' });
             return;
@@ -960,16 +974,7 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     const ownerSid = getOrCreateOwnerMediaCookie(req, res);
     const ownerSidHash = sha256(ownerSid);
     await tx.prepare(`INSERT OR IGNORE INTO owner_media_grants (token_hash, listing_id) VALUES (?, ?)`).run(ownerSidHash, listingId);
-    for (const img of cleanImages) {
-        if (img.url.startsWith('/uploads/images/')) {
-            const fn = path.basename(img.url);
-            await tx.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'images'`).run(listingId, fn);
-        }
-    }
-    if (cleanVideoUrl && cleanVideoUrl.startsWith('/uploads/videos/')) {
-        const fn = path.basename(cleanVideoUrl);
-        await tx.prepare(`UPDATE media_assets SET listing_id = ? WHERE filename = ? AND kind = 'videos'`).run(listingId, fn);
-    }
+    await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=ANY(?::text[])').run(listingId, mediaUrls.map(url => path.basename(url)));
     await tx.prepare(`INSERT INTO admin_notifications (type, title, body, target_section, target_id) VALUES (?, ?, ?, ?, ?)`).run('new_listing', 'طلب نشر دراجة/منتج جديد قيد المراجعة', `${cleanTitle} · ${String(governorate).trim()}`, 'pending', listingId);
     const createdRow = await tx
         .prepare(`
@@ -1416,12 +1421,14 @@ app.delete('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async
         res.status(400).json({ error: 'معرف المنشور غير صالح.' });
         return;
     }
-    const info = await db.prepare(`DELETE FROM listings WHERE id = ?`).run(id);
-    if (!info.changes) {
+    const info = await db.prepare(`WITH removed AS (DELETE FROM listings WHERE id = ? RETURNING id),
+        audit AS (INSERT INTO admin_audit_logs (event_type,actor,ip_address,target_type,target_id,details)
+        SELECT 'listing_deleted','admin',?,'listing',id::text,'' FROM removed)
+        SELECT id FROM removed`).get(id, getClientIp(req).slice(0,80));
+    if (!info) {
         res.status(404).json({ error: 'المنشور غير موجود.' });
         return;
     }
-    await logAudit('listing_deleted', 'admin', getClientIp(req), 'listing', String(id));
     res.json({ ok: true });
 }));
 app.delete('/api/admin/demo-listings', asyncRoute(requireAdmin), asyncRoute(async (req, res) => {

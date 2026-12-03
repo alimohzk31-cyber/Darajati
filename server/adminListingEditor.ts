@@ -28,7 +28,7 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   if(!await tx.prepare('SELECT id FROM categories WHERE id=?').get(categoryId))return{ok:false,status:400,error:'التصنيف المحدد غير موجود.'};
   const oldImages=JSON.parse(row.images_json||'[]');
   let images=body.images===undefined?oldImages:body.images;
-  if(!Array.isArray(images)||images.length>5)return{ok:false,status:400,error:'يمكن حفظ خمس صور كحد أقصى.'};
+  if(!Array.isArray(images)||images.length>Math.max(3,oldImages.length))return{ok:false,status:400,error:'يمكن حفظ 3 صور كحد أقصى.'};
   const cleanImages:Array<{url:string;isCover:boolean}>=[];
   for(const image of images){const url=sanitize(image?.url,'image');if(!url||cleanImages.some(i=>i.url===url))return{ok:false,status:400,error:'صور غير صالحة أو مكررة.'};cleanImages.push({url,isCover:Boolean(image.isCover)});}
   const cover=Math.max(0,cleanImages.findIndex(i=>i.isCover));

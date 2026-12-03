@@ -149,6 +149,7 @@ export function AdminDashboard({
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
   const [actionMsg, setActionMsg] = useState<string | null>(null);
+  const listingActions = useRef(new Set<number>());
 
   // Category Form State
   const [catName, setCatName] = useState('');
@@ -309,9 +310,12 @@ export function AdminDashboard({
     id: number,
     status: 'approved' | 'rejected' | 'sold' | 'pending'
   ) => {
+    if (listingActions.current.has(id)) return;
+    listingActions.current.add(id);
     try {
       const updated=await updateListingStatus(id, status);
       setListings(current=>current.map(item=>item.id===id?updated.listing:item));
+      setSearchResults(current=>current?{...current,listings:current.listings.map(item=>item.id===id?updated.listing:item)}:current);
       loadedResources.current.delete('overview');
       notify(
         status === 'approved'
@@ -327,10 +331,14 @@ export function AdminDashboard({
       void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر تحديث الحالة.');
+    } finally {
+      listingActions.current.delete(id);
     }
   };
 
   const handleDeleteListing = async (id: number) => {
+    if (listingActions.current.has(id)) return;
+    listingActions.current.add(id);
     try {
       await deleteListingApi(id);
       notify('تم حذف المنشور نهائياً.');
@@ -341,6 +349,8 @@ export function AdminDashboard({
       void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر حذف المنشور.');
+    } finally {
+      listingActions.current.delete(id);
     }
   };
 
