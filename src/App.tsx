@@ -399,14 +399,14 @@ export default function App() {
 
   // Load detail listing when entering listing_detail route
   useEffect(() => {
-    if(!listings.length || !navigator.onLine) return;
+    if(!listings.length || !navigator.onLine || addModalOpen || route.type==='admin') return;
     const image=document.querySelector<HTMLImageElement>('article img');
     const preload=()=>{void loadListingDetails().catch(()=>{});};
     // Prepare the next screen after the first card image, without delaying first paint.
     if(image?.complete&&image.naturalWidth>0)preload();
     else image?.addEventListener('load',preload,{once:true});
     return()=>image?.removeEventListener('load',preload);
-  }, [listings.length]);
+  }, [listings.length,addModalOpen,route.type]);
   const detailRequestRef = useRef<{id:number;admin:boolean;task:Promise<void>} | null>(null);
   const detailVersionRef = useRef(0);
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {

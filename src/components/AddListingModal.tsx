@@ -118,10 +118,20 @@ export function AddListingModal({
     !isElectricCategory;
 
   // Persist draft cleanly while editing
+  const draftState=useRef({form,createdResult});draftState.current={form,createdResult};
+  const draftNeedsSave=useRef(false);
   useEffect(() => {
     if (!isOpen || createdResult) return;
-    saveAddDraft(form);
+    draftNeedsSave.current=true;
+    const timer=window.setTimeout(()=>{saveAddDraft(form);draftNeedsSave.current=false;},300);
+    return()=>window.clearTimeout(timer);
   }, [form, isOpen, createdResult]);
+  useEffect(()=>{
+    const flush=()=>{if(draftNeedsSave.current&&!draftState.current.createdResult){saveAddDraft(draftState.current.form);draftNeedsSave.current=false;}};
+    const hidden=()=>{if(document.hidden)flush();};
+    window.addEventListener('pagehide',flush);document.addEventListener('visibilitychange',hidden);
+    return()=>{flush();window.removeEventListener('pagehide',flush);document.removeEventListener('visibilitychange',hidden);};
+  },[]);
 
   // Lock background body scroll when modal open
   useEffect(() => {
@@ -360,7 +370,7 @@ export function AddListingModal({
         createdAt: res.listing.created_at,
       });
 
-      clearAddDraft();
+      draftNeedsSave.current=false;clearAddDraft();
       setForm({
         ...EMPTY_DRAFT,
         governorate:
