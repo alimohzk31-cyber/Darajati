@@ -1,4 +1,5 @@
 import {MAINTENANCE_SERVICES} from '../../shared/maintenance';
+import {listingPriceIQD} from '../../shared/listingPrice';
 import {readSnapshot,persistSnapshot,cachePublicImages,removeCachedImages} from './offlineDb';
 import {mediaUrl,thumbnailUrl} from './paths';
 import {
@@ -67,7 +68,8 @@ function sanitizePublicListing(item: Listing): Listing | null {
     engine_cc: item.engine_cc ?? null,
     motor_watts: item.motor_watts ?? null,
     condition: item.condition === 'new' ? 'new' : 'used',
-    price_iqd: Number(item.price_iqd) || 0,
+    price_iqd: listingPriceIQD(item) || 0,
+    price_unit: 'iqd',
     negotiable: Boolean(item.negotiable),
     phone: String(item.phone || ''),
     description: String(item.description || ''),

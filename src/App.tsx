@@ -22,6 +22,7 @@ import {
 import {
   Category,
   formatPriceIQD,
+  formatPriceThousands,
   IRAQI_GOVERNORATES,
   Listing,
   NearListingResult,
@@ -379,6 +380,7 @@ export default function App() {
   // Active category ID depends on route (home vs category detail)
   const effectiveCategoryId =
     route.type === 'category_detail' ? route.category.id : filterCategoryId;
+  const browseGovernorate = route.type === 'tab' && route.tab === 'home' ? 'جميع المحافظات' : governorate;
 
   const listingsRequestVersion=useRef(0);
   const loadListings = useCallback(async () => {
@@ -389,7 +391,7 @@ export default function App() {
     try {
       const query = {
         q: debouncedSearch,
-        governorate,
+        governorate: browseGovernorate,
         categoryId: effectiveCategoryId,
         minPrice,
         maxPrice,
@@ -417,7 +419,7 @@ export default function App() {
   }, [
     route.type,
     debouncedSearch,
-    governorate,
+    browseGovernorate,
     effectiveCategoryId,
     minPrice,
     maxPrice,
@@ -573,7 +575,7 @@ export default function App() {
 
   const hasActiveFilters =
     Boolean(debouncedSearch) ||
-    (governorate && governorate !== 'جميع المحافظات') ||
+    (browseGovernorate && browseGovernorate !== 'جميع المحافظات') ||
     (route.type !== 'category_detail' && filterCategoryId !== null) ||
     Boolean(minPrice) ||
     Boolean(maxPrice) ||
@@ -910,31 +912,7 @@ export default function App() {
                 )}
               </div>
 
-              {/* Governorate Selector */}
-              <div className="flex items-center gap-2 shrink-0"><AppSettings/>
-              <div className="governorate-picker">
-                <span className="governorate-picker__label" aria-hidden="true">
-                  <MapPin className="text-[#F96B11]" />
-                  <span>{governorate || 'جميع المحافظات'}</span>
-                  <ChevronDown className="text-white/80" />
-                </span>
-                <select
-                  aria-label="اختر المحافظة"
-                  value={governorate}
-                  onChange={(e) => handleGovernorateChange(e.target.value)}
-                  className="governorate-picker__control"
-                >
-                  <option value="جميع المحافظات" className="text-[#0D2545]">
-                    جميع المحافظات
-                  </option>
-                  {IRAQI_GOVERNORATES.map((gov) => (
-                    <option key={gov} value={gov} className="text-[#0D2545]">
-                      {gov}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
+              <AppSettings/>
 
             </div>
             {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
@@ -1100,7 +1078,7 @@ export default function App() {
                               </p>
                             </div>
                             <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
                             </span>
                           </button>
                         ))}
@@ -1299,7 +1277,7 @@ export default function App() {
                               </p>
                             </div>
                             <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
                             </span>
                           </button>
                         ))}
@@ -1382,7 +1360,7 @@ export default function App() {
 
               {/* Active Understood Chips & Page Filters (Removable) */}
               {(smartChips.length > 0 ||
-                governorate !== 'جميع المحافظات' ||
+                browseGovernorate !== 'جميع المحافظات' ||
                 (route.type === 'tab' && filterCategoryId !== null) ||
                 Boolean(filterCondition) ||
                 Boolean(filterBrand) ||
@@ -1424,13 +1402,13 @@ export default function App() {
                     </button>
                   )}
 
-                  {governorate !== 'جميع المحافظات' && (
+                  {browseGovernorate !== 'جميع المحافظات' && (
                     <button
                       type="button"
                       onClick={() => handleGovernorateChange('جميع المحافظات')}
                       className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-white border border-slate-300 text-[#0D2545] text-xs font-bold hover:bg-slate-50 cursor-pointer"
                     >
-                      <span>المحافظة: {governorate}</span>
+                      <span>المحافظة: {browseGovernorate}</span>
                       <X className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                   )}
@@ -1635,7 +1613,7 @@ export default function App() {
                       </div>
                     )}
 
-                    <div>
+                    {route.type === 'category_detail' && <div>
                       <label className="block text-xs font-bold text-slate-500 mb-1">
                         المحافظة
                       </label>
@@ -1651,7 +1629,7 @@ export default function App() {
                           </option>
                         ))}
                       </select>
-                    </div>
+                    </div>}
 
                     <div>
                       <label className="block text-xs font-bold text-slate-500 mb-1">

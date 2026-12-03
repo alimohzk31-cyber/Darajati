@@ -1,6 +1,7 @@
 import {cleanServiceDetails,isMaintenance} from '../shared/maintenance.ts';
 import path from 'node:path';
 import {db} from './postgres.ts';
+import {listingPriceIQD,priceForStorage,priceUnitForStorage} from '../shared/listingPrice.ts';
 
 type Result = {ok:true;row:any} | {ok:false;status:number;error:string};
 type Sanitize = (value:unknown, kind:'image'|'video'|'any')=>string|null;
@@ -14,7 +15,7 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   if(!row)return{ok:false,status:404,error:'المنشور غير موجود أو تم حذفه.'};
   if(body.expected_version!==undefined&&body.expected_version!==row.edit_version)return{ok:false,status:409,error:'عُدّل هذا المنشور في جلسة أخرى. ألغِ التعديل وأعد فتحه لتحميل البيانات الحالية.'};
   if(body.expected_updated_at!==undefined&&body.expected_updated_at!==row.updated_at)return{ok:false,status:409,error:'عُدّل هذا المنشور في جلسة أخرى. ألغِ التعديل وأعد فتحه لتحميل البيانات الحالية.'};
-  const merged={...row,...Object.fromEntries(fields.filter(k=>body[k]!==undefined).map(k=>[k,body[k]]))};
+  const merged={...row,price_iqd:listingPriceIQD(row),...Object.fromEntries(fields.filter(k=>body[k]!==undefined).map(k=>[k,body[k]]))};
   const text=(key:string,max:number,min=0)=>typeof merged[key]==='string'&&merged[key].trim().length>=min&&merged[key].trim().length<=max;
   const number=(value:unknown)=>value===null||value===''?null:Number(value);
   const price=Number(merged.price_iqd),categoryId=Number(merged.category_id);
@@ -51,7 +52,7 @@ export async function editAdminListing(id:number, body:Record<string,unknown>, o
   // Keep status-only requests compatible with the existing moderation API.
   const editing=fields.some(k=>body[k]!==undefined);
   const status=!editing&&['pending','approved','sold','rejected'].includes(String(body.status))?String(body.status):row.status;
-  await tx.prepare(`UPDATE listings SET title=?,brand=?,category_id=?,governorate=?,area=?,model_year=?,engine_cc=?,motor_watts=?,condition=?,price_iqd=?,negotiable=?,phone=?,description=?,keywords=?,images_json=?,video_url=?,status=?,updated_at=datetime('now') WHERE id=?`).run(merged.title.trim(),merged.brand.trim(),categoryId,merged.governorate.trim(),merged.area.trim(),service?null:year,service?null:cc,service?null:watts,merged.condition,price,merged.negotiable?1:0,phone,merged.description.trim(),merged.keywords.trim(),JSON.stringify(cleanImages),video,status,id);
+  await tx.prepare(`UPDATE listings SET title=?,brand=?,category_id=?,governorate=?,area=?,model_year=?,engine_cc=?,motor_watts=?,condition=?,price_iqd=?,price_unit=?,negotiable=?,phone=?,description=?,keywords=?,images_json=?,video_url=?,status=?,updated_at=datetime('now') WHERE id=?`).run(merged.title.trim(),merged.brand.trim(),categoryId,merged.governorate.trim(),merged.area.trim(),service?null:year,service?null:cc,service?null:watts,merged.condition,priceForStorage(row,price),priceUnitForStorage(row,price),merged.negotiable?1:0,phone,merged.description.trim(),merged.keywords.trim(),JSON.stringify(cleanImages),video,status,id);
   await tx.prepare('UPDATE listings SET service_details=?::jsonb WHERE id=?').run(serviceDetails?JSON.stringify(serviceDetails):null,id);
   if(filenames.length)await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=ANY(?::text[]) AND (listing_id IS NULL OR listing_id=?)').run(id,filenames,id);
   const removed=[...oldUrls].filter(url=>!urls.includes(url)&&url.startsWith('/uploads/')).map(url=>path.posix.basename(url));

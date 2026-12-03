@@ -1,4 +1,5 @@
 import {serviceSearchText,MAINTENANCE_SERVICES} from '../shared/maintenance.ts';
+import {listingPriceIQD} from '../shared/listingPrice.ts';
 import { db } from './db.ts';
 export interface SearchSynonymRow {
     id: number;
@@ -941,6 +942,7 @@ export async function runSmartSearch(input: ListingSearchInput, formatRow: (row:
     `)
         .all() as any[];
     // Constraint checker with optional relaxation flags for Near Results
+    for (const row of allRows) { row.price_iqd = listingPriceIQD(row); row.price_unit = 'iqd'; }
     const evaluateRow = (row: any, relax: {
         ignoreGov?: boolean;
         ignoreCondition?: boolean;
@@ -1255,7 +1257,7 @@ export async function getSmartSuggestions(rawQuery: string) {
     // 3. Matching approved available listings (up to 5)
     const approvedRows = await db
         .prepare(`
-      SELECT l.id, l.title, l.brand, l.governorate, l.price_iqd, l.engine_cc, l.motor_watts, l.model_year,
+      SELECT l.id, l.created_at, l.price_unit, l.title, l.brand, l.governorate, l.price_iqd, l.engine_cc, l.motor_watts, l.model_year,
              l.condition, l.images_json, l.description, l.keywords, l.service_details, c.name_ar as category_name, c.slug as category_slug
       FROM listings l
       JOIN categories c ON c.id = l.category_id
@@ -1274,6 +1276,7 @@ export async function getSmartSuggestions(rawQuery: string) {
         image_url: string | null;
     }> = [];
     for (const r of approvedRows) {
+        r.price_iqd = listingPriceIQD(r);
         const ev = evaluateTextTokensAgainstRow(parsed ? parsed.keywords : tokens, r, synonyms);
         const matchesParsedCat = parsed?.electricScooterIntent
             ? rowMatchesElectricScooter(r)

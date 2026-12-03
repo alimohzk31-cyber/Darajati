@@ -1,4 +1,5 @@
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
+import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
 import {validateUploadedVideo} from './server/videoInspector.ts';
 import {createRateLimit, securityHeaders, normalizeUploadedImage} from './server/security.ts';
 import {adminOverview} from './server/adminOverview.ts';
@@ -583,7 +584,8 @@ function formatListingRow(row: any) {
         engine_cc: row.engine_cc ?? null,
         motor_watts: row.motor_watts ?? null,
         condition: row.condition,
-        price_iqd: row.price_iqd,
+        price_iqd: listingPriceIQD(row),
+        price_unit: 'iqd',
         negotiable: Boolean(row.negotiable),
         phone: row.phone,
         description: row.description,
@@ -940,7 +942,8 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     }
     const duplicateKey=BigInt.asIntN(64,BigInt('0x'+sha256(JSON.stringify([cleanPhone,cleanTitle,cleanDesc,cat.id,parsedPrice])).slice(0,16))).toString();
     await tx.prepare('SELECT pg_advisory_xact_lock(?::bigint)').get(duplicateKey);
-    const duplicate=await tx.prepare("SELECT id FROM listings WHERE phone=? AND title=? AND description=? AND category_id=? AND price_iqd=? AND status<>'rejected' AND created_at>=to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' - INTERVAL '24 hours','YYYY-MM-DD HH24:MI:SS') LIMIT 1").get(cleanPhone,cleanTitle,cleanDesc,cat.id,parsedPrice);
+    const duplicates=await tx.prepare("SELECT id,price_iqd,price_unit,created_at FROM listings WHERE phone=? AND title=? AND description=? AND category_id=? AND status<>'rejected' AND created_at>=to_char(CURRENT_TIMESTAMP AT TIME ZONE 'UTC' - INTERVAL '24 hours','YYYY-MM-DD HH24:MI:SS')").all(cleanPhone,cleanTitle,cleanDesc,cat.id);
+    const duplicate=duplicates.find(row=>listingPriceIQD(row)===parsedPrice);
     if(duplicate){res.status(409).json({error:'يوجد إعلان مطابق أُضيف خلال آخر 24 ساعة.'});return;}
     const ownerToken = generateToken(24);
     const ownerCode = generateOwnerCode();
@@ -1122,7 +1125,7 @@ app.patch('/api/listings/:id', asyncRoute(async (req, res) => {
     if(service){try{serviceDetails=cleanServiceDetails(body.service_details===undefined?row.service_details:body.service_details);}catch(error){res.status(400).json({error:(error as Error).message});return;}}
     const title = body.title !== undefined ? String(body.title).trim().slice(0, 120) : row.title;
     const brand = body.brand !== undefined ? String(body.brand).trim().slice(0, 80) : row.brand;
-    const price_iqd = body.price_iqd !== undefined ? Number(body.price_iqd) : row.price_iqd;
+    const price_iqd = body.price_iqd !== undefined ? Number(body.price_iqd) : listingPriceIQD(row);
     const negotiable = body.negotiable !== undefined ? (body.negotiable ? 1 : 0) : row.negotiable;
     const area = body.area !== undefined ? String(body.area).trim().slice(0, 80) : row.area;
     const governorate = body.governorate !== undefined ? String(body.governorate).trim().slice(0, 60) : row.governorate;
@@ -1151,11 +1154,11 @@ app.patch('/api/listings/:id', asyncRoute(async (req, res) => {
     }
     await db.prepare(`
     UPDATE listings
-    SET title = ?, brand = ?, price_iqd = ?, negotiable = ?, area = ?, governorate = ?,
+    SET title = ?, brand = ?, price_iqd = ?, price_unit = ?, negotiable = ?, area = ?, governorate = ?,
         description = ?, keywords = ?, model_year = ?, engine_cc = ?, motor_watts = ?,
         condition = ?, phone = ?, service_details = ?::jsonb, status = CASE WHEN ? = 'admin' THEN ? ELSE status END, updated_at = datetime('now')
     WHERE id = ?
-  `).run(title, brand, Math.round(price_iqd), negotiable, area, governorate, description, keywords, service?null:model_year, service?null:engine_cc ? Math.round(engine_cc) : null, service?null:motor_watts ? Math.round(motor_watts) : null, condition, phone, service?JSON.stringify(serviceDetails):null, role, status, id);
+  `).run(title, brand, priceForStorage(row, Math.round(price_iqd)), priceUnitForStorage(row, Math.round(price_iqd)), negotiable, area, governorate, description, keywords, service?null:model_year, service?null:engine_cc ? Math.round(engine_cc) : null, service?null:motor_watts ? Math.round(motor_watts) : null, condition, phone, service?JSON.stringify(serviceDetails):null, role, status, id);
     if (role === 'admin') {
         await logAudit('listing_updated', 'admin', getClientIp(req), 'listing', String(id));
     }

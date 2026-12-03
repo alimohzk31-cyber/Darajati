@@ -55,6 +55,7 @@ export interface Listing {
   motor_watts: number | null;
   condition: ListingCondition;
   price_iqd: number;
+  price_unit?: 'iqd' | 'thousands';
   negotiable: boolean;
   phone: string;
   description: string;

@@ -72,7 +72,7 @@ export function AddListingModal({
 }) {
   const [form, setForm] = useState<AddListingDraft>(() => {
     const saved = loadAddDraft();
-    if (saved) return { ...EMPTY_DRAFT, ...saved, price_unit: 'thousands', price_iqd: saved.price_iqd && saved.price_unit !== 'thousands' ? String(Number(saved.price_iqd.replace(/,/g, '')) / 1000) : saved.price_iqd, images: Array.isArray(saved.images) ? saved.images.slice(0, 3) : [] };
+    if (saved) return { ...EMPTY_DRAFT, ...saved, price_unit: saved.price_unit, images: Array.isArray(saved.images) ? saved.images.slice(0, 3) : [] };
     return {
       ...EMPTY_DRAFT,
       governorate:
@@ -144,7 +144,7 @@ export function AddListingModal({
   if (!isOpen) return null;
 
   const updateField = <K extends keyof AddListingDraft>(key: K, value: AddListingDraft[K]) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
+    setForm((prev) => ({ ...prev, [key]: value, ...(key === 'price_iqd' ? {price_unit: 'thousands' as const} : {}) }));
     if (errors[key]) {
       setErrors((prev) => {
         const next = { ...prev };
@@ -282,10 +282,11 @@ export function AddListingModal({
       }
     }
 
-    const numericPrice = Number(form.price_iqd.replace(/,/g, '').trim()) * 1000;
+    const numericPrice = Math.round(Number(form.price_iqd.replace(/,/g, '').trim()) * 1000);
     if (!Number.isSafeInteger(numericPrice) || numericPrice < (isService ? 0 : 1) || numericPrice > 1000000000) {
       nextErrors.price_iqd = 'يرجى إدخال السعر كرقم صحيح.';
     }
+    if (form.price_iqd && form.price_unit !== 'thousands') nextErrors.price_iqd = 'مسودة قديمة: أعد إدخال السعر بوحدة ألف دينار قبل النشر.';
 
     if (!isValidIraqiPhone(form.phone)) {
       nextErrors.phone = 'يرجى إدخال رقم هاتف عراقي صحيح يبدأ بـ 07 (11 رقماً).';

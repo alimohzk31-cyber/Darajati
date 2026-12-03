@@ -39,7 +39,7 @@ import {
   AdminOverview,
   Category,
   formatArabicDate,
-  formatPriceIQD,
+  formatPriceThousands,
   Listing,
   ReportItem,
   SearchSynonym,
@@ -1095,7 +1095,7 @@ export function AdminDashboard({
                                 <p className="text-xs text-slate-400 truncate">
                                   {item.category_name} · {item.governorate} ·{' '}
                                   <span className="tabular-nums">
-                                    {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
+                                    {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
                                   </span>
                                 </p>
                               </div>
@@ -1328,7 +1328,7 @@ export function AdminDashboard({
                           <p className="text-xs text-slate-400 mt-0.5 truncate">
                             {item.category_name} · {item.governorate} ·{' '}
                             <span className="tabular-nums text-amber-300">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
                             </span>
                             {item.is_demo ? ' · تجريبي' : ''}
                           </p>
@@ -1433,7 +1433,7 @@ export function AdminDashboard({
                           <p className="text-xs text-slate-300 mt-0.5 truncate">
                             {item.category_name} · {item.governorate} ·{' '}
                             <span className="tabular-nums text-amber-300">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceIQD(item.price_iqd)+' د.ع'}
+                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
                             </span>
                           </p>
                           <p className="text-[11px] text-slate-400 mt-1">
