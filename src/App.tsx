@@ -1,5 +1,6 @@
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
+import {VoiceSearchButton} from './components/VoiceSearchButton';
 import {Wrench} from 'lucide-react';
 import {loadPublicOfflineCache,hasSavedOfflineBrowseData,getCachedListingByIdOffline,runOfflineSmartSearch} from './utils/offlineStore';
 import { appPath, appRoute } from './utils/paths';
@@ -127,6 +128,8 @@ export default function App() {
   );
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [voiceListening,setVoiceListening] = useState(false);
+  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);setSuggestionsOpen(false);},[]);
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -301,33 +304,32 @@ export default function App() {
 
   // Debounce search query & reset ignored chips when user modifies query text
   useEffect(() => {
+    if(voiceListening)return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
+      setIgnoredChips(current=>current.length?[]:current);
     }, 240);
     return () => window.clearTimeout(timer);
-  }, [searchInput]);
-
-  useEffect(() => {
-    setIgnoredChips([]);
-  }, [searchInput]);
+  }, [searchInput,voiceListening]);
 
   // Live autocomplete suggestions while typing
   useEffect(() => {
     const trimmed = searchInput.trim();
-    if (!trimmed) {
+    if (!trimmed || voiceListening || !suggestionsOpen) {
       setSuggestions(null);
       return;
     }
+    const controller=new AbortController();
     const timer = window.setTimeout(async () => {
       try {
-        const res = await fetchSearchSuggestions(trimmed);
-        setSuggestions(res);
+        const res = await fetchSearchSuggestions(trimmed,controller.signal);
+        if(!controller.signal.aborted)setSuggestions(res);
       } catch {
-        setSuggestions(null);
+        if(!controller.signal.aborted)setSuggestions(null);
       }
-    }, 150);
-    return () => window.clearTimeout(timer);
-  }, [searchInput]);
+    }, 240);
+    return () => {window.clearTimeout(timer);controller.abort();};
+  }, [searchInput,voiceListening,suggestionsOpen]);
 
   // Close suggestions popover when clicking outside
   useEffect(() => {
@@ -383,8 +385,11 @@ export default function App() {
   const browseGovernorate = route.type === 'tab' && route.tab === 'home' ? 'جميع المحافظات' : governorate;
 
   const listingsRequestVersion=useRef(0);
+  const searchAbort=useRef<AbortController|null>(null);
   const loadListings = useCallback(async () => {
     if (route.type === 'admin' || route.type === 'listing_detail') return;
+    searchAbort.current?.abort();
+    const controller=new AbortController();searchAbort.current=controller;
     const version=++listingsRequestVersion.current;
     setLoadingListings(!hasSavedOfflineBrowseData());
     setListingsError(null);
@@ -404,7 +409,7 @@ export default function App() {
       if(hasSavedOfflineBrowseData()){
         const saved=runOfflineSmartSearch(query);setListings(saved.items);setNearResults(saved.nearResults||[]);
       }
-      const res = await fetchSmartSearch(query);
+      const res = await fetchSmartSearch(query,controller.signal);
       if(version!==listingsRequestVersion.current)return;
       setListings(res.items);
       setNearResults(res.nearResults || []);
@@ -412,6 +417,7 @@ export default function App() {
       setSmartConflicts(res.conflicts || []);
       setSmartClarifications(res.clarifications || []);
     } catch (err: any) {
+      if(controller.signal.aborted)return;
       if(version===listingsRequestVersion.current)setListingsError(err?.message || 'تعذر الاتصال بالخادم لتحميل الدراجات.');
     } finally {
       if(version===listingsRequestVersion.current)setLoadingListings(false);
@@ -432,6 +438,7 @@ export default function App() {
 
   useEffect(() => {
     loadListings();
+    return()=>searchAbort.current?.abort();
   }, [loadListings]);
   useEffect(()=>{if(!isOnline)return;const timer=window.setInterval(()=>{if(document.visibilityState==='visible'){void loadBootData();void loadListings();}},60000);return()=>window.clearInterval(timer);},[isOnline,loadBootData,loadListings]);
 
@@ -927,14 +934,16 @@ export default function App() {
                   setSuggestionsOpen(true);
                 }}
                 onKeyDown={(e) => {
+                  if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
                   if (e.key === 'Escape' || e.key === 'Enter') {
                     setSuggestionsOpen(false);
                   }
                 }}
-                placeholder="ابحث باللهجة أو النص: مثلاً اريد سكوتر كهربائي بكربلاء بأقل من مليون..."
+                placeholder="ابحث باللهجة العراقية أو بصوتك"
                 aria-label="ابحث عن دراجة"
-                className="w-full h-11 sm:h-12 pr-11 pl-10 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium shadow-xs focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
+                className="w-full h-11 sm:h-12 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium shadow-xs focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
+              <VoiceSearchButton value={searchInput} onTranscript={setSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
               {searchInput && (
                 <button
                   type="button"
@@ -944,7 +953,7 @@ export default function App() {
                     setSuggestionsOpen(false);
                   }}
                   aria-label="مسح البحث"
-                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-11 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1153,13 +1162,15 @@ export default function App() {
                   setSuggestionsOpen(true);
                 }}
                 onKeyDown={(e) => {
+                  if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
                   if (e.key === 'Escape' || e.key === 'Enter') {
                     setSuggestionsOpen(false);
                   }
                 }}
-                placeholder={`ابحث داخل ${route.category.name_ar}...`}
-                className="w-full h-11 pr-11 pl-10 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
+                placeholder="ابحث باللهجة العراقية أو بصوتك"
+                className="w-full h-11 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
+              <VoiceSearchButton value={searchInput} onTranscript={setSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
               {searchInput && (
                 <button
                   type="button"
@@ -1169,7 +1180,7 @@ export default function App() {
                     setSuggestionsOpen(false);
                   }}
                   aria-label="مسح البحث"
-                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-2 top-1/2 -translate-y-1/2 cursor-pointer"
+                  className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-11 top-1/2 -translate-y-1/2 cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

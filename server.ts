@@ -20,7 +20,7 @@ import { fileURLToPath } from 'url';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 import { db, generateOwnerCode, generateToken, hashPassword, initDatabase, sha256, verifyPassword, verifyPasswordAsync, } from './server/db.ts';
-import { getSmartSuggestions, normalizeArabicText, runSmartSearch, } from './server/smartSearch.ts';
+import { invalidateSearchMetadata, getSmartSuggestions, normalizeArabicText, runSmartSearch, } from './server/smartSearch.ts';
 await initDatabase();
 const app = express();
 app.set('trust proxy', 1);
@@ -42,7 +42,7 @@ const MAX_SESSION_MS = 8 * 60 * 60 * 1000; // 8 hours absolute maximum
 app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=()');
     if (req.path.startsWith('/api/')) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         res.setHeader('Pragma', 'no-cache');
@@ -1442,6 +1442,7 @@ app.post('/api/admin/categories', asyncRoute(requireAdmin), asyncRoute(async (re
             .run(slug, name_ar, image_url, is_parts_or_accessories, Number.isFinite(sort_order) ? sort_order : 10);
         const created = await db.prepare(`SELECT * FROM categories WHERE id = ?`).get(result.lastInsertRowid) as any;
         await logAudit('category_created', 'admin', getClientIp(req), 'category', String(created.id), name_ar);
+    invalidateSearchMetadata();
         res.status(201).json({
             ...created,
             is_parts_or_accessories: Boolean(created.is_parts_or_accessories),
@@ -1472,6 +1473,7 @@ app.patch('/api/admin/categories/:id', asyncRoute(requireAdmin), asyncRoute(asyn
     const sort_order = req.body?.sort_order !== undefined ? Number(req.body.sort_order) : existing.sort_order;
     await db.prepare(`UPDATE categories SET name_ar = ?, image_url = ?, is_parts_or_accessories = ?, sort_order = ? WHERE id = ?`).run(name_ar, image_url, is_parts_or_accessories, Number.isFinite(sort_order) ? sort_order : 10, id);
     await logAudit('category_updated', 'admin', getClientIp(req), 'category', String(id), name_ar);
+    invalidateSearchMetadata();
     const updated = await db.prepare(`SELECT * FROM categories WHERE id = ?`).get(id) as any;
     res.json({ ...updated, is_parts_or_accessories: Boolean(updated.is_parts_or_accessories) });
 }));
@@ -1488,6 +1490,7 @@ app.delete('/api/admin/categories/:id', asyncRoute(requireAdmin), asyncRoute(asy
     }
     await db.prepare(`DELETE FROM categories WHERE id = ?`).run(id);
     await logAudit('category_deleted', 'admin', getClientIp(req), 'category', String(id));
+    invalidateSearchMetadata();
     res.json({ ok: true });
 }));
 // Admin Sliders
@@ -1766,6 +1769,7 @@ app.post('/api/admin/synonyms', asyncRoute(requireAdmin), asyncRoute(async (req,
        FROM search_synonyms s LEFT JOIN categories c ON c.id = s.category_id WHERE s.id = ?`)
         .get(result.lastInsertRowid) as any;
     await logAudit('synonym_created', 'admin', getClientIp(req), 'synonym', String(created.id), term);
+    invalidateSearchMetadata();
     res.status(201).json({
         ...created,
         disambiguation_options: disambiguation_options,
@@ -1813,6 +1817,7 @@ app.patch('/api/admin/synonyms/:id', asyncRoute(requireAdmin), asyncRoute(async 
     WHERE id = ?
   `).run(term, normalizeArabicText(term), target_type, canonical_value, category_id, disambiguation_options_json, is_active, notes, id);
     await logAudit('synonym_updated', 'admin', getClientIp(req), 'synonym', String(id), term);
+    invalidateSearchMetadata();
     const updated = await db
         .prepare(`SELECT s.*, c.name_ar as category_name, c.slug as category_slug
        FROM search_synonyms s LEFT JOIN categories c ON c.id = s.category_id WHERE s.id = ?`)
@@ -1834,6 +1839,7 @@ app.delete('/api/admin/synonyms/:id', asyncRoute(requireAdmin), asyncRoute(async
     const id = Number(req.params.id);
     await db.prepare(`DELETE FROM search_synonyms WHERE id = ?`).run(id);
     await logAudit('synonym_deleted', 'admin', getClientIp(req), 'synonym', String(id));
+    invalidateSearchMetadata();
     res.json({ ok: true });
 }));
 // Public, script-free policy document: no session/database access on this route.

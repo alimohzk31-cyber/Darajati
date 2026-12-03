@@ -25,6 +25,7 @@ import {
   savePublicCategoriesOffline,
   savePublicListingDetailOffline,
   savePublicListingsOffline,
+  savePublicSearchDictionary,
   savePublicSlidersOffline,
 } from './offlineStore';
 
@@ -228,7 +229,8 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
       credentials: 'include',
       signal: options.signal || controller.signal,
     });
-  } catch {
+  } catch (error) {
+    if(options.signal?.aborted)throw error;
     // A failed individual request is not proof the entire server is down.
     // Confirm reachability; never replay a POST/PATCH/DELETE automatically.
     if (successfulResponseVersion === versionAtStart) void checkServerReachable();
@@ -445,7 +447,8 @@ export interface ListingsQuery {
 }
 
 export async function fetchSmartSearch(
-  query: ListingsQuery
+  query: ListingsQuery,
+  signal?: AbortSignal
 ): Promise<SmartSearchResponse> {
   const params = new URLSearchParams();
   if (query.q?.trim()) params.set('q', query.q.trim());
@@ -476,13 +479,15 @@ export async function fetchSmartSearch(
 
   try {
     const res = await requestJson<SmartSearchResponse>(
-    `/api/search${qs ? `?${qs}` : ''}`
+    `/api/search${qs ? `?${qs}` : ''}`, {signal}
     );
+    if(res.publicSynonyms)savePublicSearchDictionary(res.publicSynonyms);
     savePublicListingsOffline(res.items, isUnfilteredHome);
     const cached=loadPublicOfflineCache();
     if(cached?.listings.length){void requestJson<{ids:number[]}>(`/api/offline/status?ids=${cached.listings.map(i=>i.id).join(',')}`).then(status=>reconcilePublicIds(status.ids)).catch(()=>{/* Retain snapshots during a transient outage. */});}
     return res;
   } catch (err) {
+    if(signal?.aborted)throw err;
     if (err instanceof ApiError && err.isOffline) {
       if (hasSavedOfflineBrowseData()) {
         return runOfflineSmartSearch(query);
@@ -499,13 +504,15 @@ export async function fetchSmartSearch(
 }
 
 export async function fetchSearchSuggestions(
-  q: string
+  q: string,
+  signal?: AbortSignal
 ): Promise<SearchSuggestionResponse> {
   try {
     return await requestJson<SearchSuggestionResponse>(
-      apiUrl(`/api/search/suggestions?q=${encodeURIComponent(q)}`)
+      apiUrl(`/api/search/suggestions?q=${encodeURIComponent(q)}`), {signal}
     );
   } catch (err) {
+    if(signal?.aborted)throw err;
     if (err instanceof ApiError && err.isOffline) {
       return getOfflineSuggestions(q);
     }
