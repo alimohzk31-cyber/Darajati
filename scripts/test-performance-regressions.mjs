@@ -8,6 +8,7 @@ try{
  const page=await browser.newPage({viewport:{width:393,height:851},isMobile:true,hasTouch:true});page.on('pageerror',e=>report.errors.push(e.message));
  await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForSelector('article');
  const listings=await(await page.request.get(base+'/api/search')).json();
+ const categories=await(await page.request.get(base+'/api/categories')).json();
  for(const item of listings.items){for(const image of item.images){const original=await page.request.get(base+image.url);assert.ok(original.ok());const preview=await page.request.get(base+image.url+'?w=480');assert.ok(preview.ok());assert.match(preview.headers()['content-type'],/image\/webp/);assert.ok((await preview.body()).length<(await original.body()).length);}}
  pass('Every public listing image exists; WebP thumbnails decode and are smaller than originals');
  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});await page.waitForTimeout(1500);
@@ -19,7 +20,7 @@ try{
  pass(`Gallery loaded all ${count} originals through derived previews; detail requests bounded (${detailRequests})`);
  await page.getByRole('button',{name:'تكبير الصورة'}).first().click();await page.locator('[role=dialog] img').waitFor();await page.keyboard.press('ArrowLeft');await page.keyboard.press('Escape');assert.equal(await page.locator('[role=dialog]').count(),0);
  pass('Image lightbox opens, navigates by keyboard and closes');
- await page.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:'الأقسام',exact:true}).click();assert.equal(await page.locator('section[aria-label="أقسام دراجتي"] button').count(),6);
+ await page.getByRole('button',{name:'رجوع',exact:true}).click();await page.getByRole('button',{name:'الأقسام',exact:true}).click();assert.equal(await page.locator('section[aria-label="أقسام دراجتي"] button').count(),categories.length);
  await page.locator('section[aria-label="أقسام دراجتي"] button').first().click();
  await page.evaluate(()=>window.dispatchEvent(new Event('darajati-native-back',{cancelable:true})));
  await page.locator('section[aria-label="أقسام دراجتي"]').waitFor();
