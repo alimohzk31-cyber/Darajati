@@ -32,4 +32,10 @@ These measurements are specific to the test connection, not a guarantee for ever
 
 Backup: `private-backups/performance-20261203-full` contains database snapshots and 39 verified Storage objects; a separate pre-edit source archive is retained under `private-backups/performance-*`. Private material is excluded from Git/Docker. Public version remains 1.0. No APK/AAB or new paid service was created.
 
-Deployment and post-deployment measurements are recorded in the final handoff.
+## Deployment and live checks
+
+Source commit `ed9c709` was pushed to `supabase-offline` and deployed successfully to the existing Railway service (`responsible-fulfillment` / `Darajati`, deployment `8a8c87ca-e8cc-4199-a168-a750ddf9a8f3`). Official URL: https://darajati.up.railway.app/.
+
+Live browser checks passed after deployment: database health, the new price unit and three-image counter, twenty campaign slides, visible version 1.0, and saved listings reopening in Offline mode. No browser exceptions were reported. Original production data still matched the backup; three genuine new listings and nine media records added during the work were retained.
+
+The same throttled public-site probe measured cold home rendering at 6.36 → 5.05 seconds on weak 3G and 3.42 → 2.99 seconds on weak 4G; ready cached home at 0.48 → 0.42 / 0.48 → 0.40 seconds. The first-card image on weak 3G took 8.07 → 9.67 seconds, and on weak 4G 4.08 → 4.17 seconds. The live catalogue grew during the work and its first image changed, so these are observational readings rather than a controlled image-speed comparison. The controlled mutation results above use identical fixtures.
