@@ -2,7 +2,10 @@ import 'dotenv/config';
 import { createClient } from '@supabase/supabase-js';
 import fs from 'node:fs/promises';
 if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY) throw new Error('Server Supabase Storage credentials are required.');
-const storage=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false}}).storage;
+const storage=createClient(process.env.SUPABASE_URL,process.env.SUPABASE_SERVICE_ROLE_KEY,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:(input,init)=>{
+ const signal=AbortSignal.timeout(init?.method&&init.method.toUpperCase()!=='GET'?45000:20000);
+ return fetch(input,{...init,signal:init?.signal?AbortSignal.any([init.signal,signal]):signal});
+}}}).storage;
 const bucket=process.env.SUPABASE_MEDIA_BUCKET||'darajati-media';
 export function uploadCallback(callback:(error:any)=>Promise<void>,res:any){return(error:any)=>{void callback(error).catch(()=>{if(!res.headersSent)res.status(503).json({error:'تعذر حفظ الملف في التخزين الدائم. أعد المحاولة عند عودة الاتصال.'});});};}
 export async function uploadMedia(file:{path:string;filename:string;mimetype:string},kind:'images'|'videos'){

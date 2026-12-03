@@ -80,7 +80,9 @@ import {
   uploadImagesApi,
 } from '../utils/api';
 import { ProgressiveImage } from './BrandLogo';
-import {AdminListingEditor} from './AdminListingEditor';
+const loadAdminListingEditor=()=>import('./AdminListingEditor').then(module=>({default:module.AdminListingEditor}));
+const LazyAdminListingEditor=React.lazy(loadAdminListingEditor);
+function AdminListingEditor(props:React.ComponentProps<typeof LazyAdminListingEditor>){return <React.Suspense fallback={null}><LazyAdminListingEditor {...props}/></React.Suspense>;}
 
 type AdminSection =
   | 'overview'
@@ -103,6 +105,7 @@ export function AdminDashboard({
 }) {
   const [authChecking, setAuthChecking] = useState(()=>!getVerifiedAdminIdentity());
   const [adminUser, setAdminUser] = useState<string | null>(()=>getVerifiedAdminIdentity()?.username||null);
+  useEffect(()=>{if(adminUser)void loadAdminListingEditor().catch(()=>{});},[adminUser]);
 
   const [editingListing,setEditingListing]=useState<Listing|null>(null);
   const [editorDirty,setEditorDirty]=useState(false);
@@ -115,12 +118,13 @@ export function AdminDashboard({
     setEditorDirty(false);setEditorSurface(surface);setEditingListing(item);
   };
   const handleInlineSaved=(updated:Listing)=>{
+    invalidateListingReads();
     setListings(current=>current.map(item=>item.id===updated.id?updated:item));
     setSearchResults(current=>current?{...current,listings:current.listings.map(item=>item.id===updated.id?updated:item)}:current);
     setEditingListing(null);setEditorDirty(false);
     notify('تم حفظ التعديلات.');
     onDataChanged();
-    void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
+    if(activeSection==='overview')void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
   };
   // Navigation & Drawer
   const [activeSection, setActiveSection] = useState<AdminSection>('overview');
@@ -222,6 +226,8 @@ export function AdminDashboard({
   }, [onBackToApp]);
 
   const loadedResources=useRef(new Map<string,string>());
+  const resourceVersions=useRef(new Map<string,number>());
+  const invalidateListingReads=()=>{for(const group of ['listings','overview']){resourceVersions.current.set(group,(resourceVersions.current.get(group)||0)+1);loadedResources.current.delete(group);}};
   const desiredResources=useRef(new Map<string,string>());
   const pendingResources=useRef(new Map<string,Promise<void>>());
   const loadingCount=useRef(0);
@@ -229,8 +235,9 @@ export function AdminDashboard({
     const group=key.split(':')[0];desiredResources.current.set(group,key);
     const pending=pendingResources.current.get(key);if(pending)return pending;
     if(!force&&loadedResources.current.get(group)===key)return Promise.resolve();
+    const version=resourceVersions.current.get(group)||0;
     loadingCount.current++;setLoadingData(true);
-    const task=fetcher().then(data=>{if(desiredResources.current.get(group)===key){apply(data);loadedResources.current.set(group,key);}}).catch(err=>{
+    const task=fetcher().then(data=>{if(desiredResources.current.get(group)===key&&version===(resourceVersions.current.get(group)||0)){apply(data);loadedResources.current.set(group,key);}}).catch(err=>{
       if(err?.status===401){clearAdminCsrfToken();setAdminUser(null);onBackToApp();}
       else setDataError(err?.message||'تعذر تحميل بيانات القسم.');
     }).finally(()=>{pendingResources.current.delete(key);loadingCount.current--;setLoadingData(loadingCount.current>0);});
@@ -255,31 +262,34 @@ export function AdminDashboard({
     await Promise.all(jobs);
   },[activeSection,activityDays,listingStatusFilter,loadResource]);
   useEffect(()=>{if(adminUser)void loadAllAdminData(activityDays,listingStatusFilter,false);},[adminUser,loadAllAdminData]);
+  useEffect(()=>()=>{if(['listings','pending','rejected'].includes(activeSection))loadedResources.current.delete('listings');},[activeSection]);
   useEffect(()=>{
-    if(!adminUser)return;
+    if(!adminUser||activeSection!=='overview')return;
     const poll=()=>{if(document.visibilityState==='visible')void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);};
     const interval=window.setInterval(poll,60000);return()=>window.clearInterval(interval);
-  },[adminUser,activityDays,loadResource]);
+  },[adminUser,activeSection,activityDays,loadResource]);
 
   // Global search inside Admin (listings + categories)
   useEffect(() => {
     const q = searchQuery.trim();
     if (!q || !adminUser) {
+      setSearching(false);
       setSearchResults(null);
       return;
     }
+    const controller=new AbortController();
     const timer = window.setTimeout(async () => {
       setSearching(true);
       try {
-        const res = await searchAdminApi(q);
-        setSearchResults(res);
+        const res = await searchAdminApi(q,controller.signal);
+        if(!controller.signal.aborted)setSearchResults(res);
       } catch {
-        setSearchResults(null);
+        if(!controller.signal.aborted)setSearchResults(null);
       } finally {
-        setSearching(false);
+        if(!controller.signal.aborted)setSearching(false);
       }
     }, 250);
-    return () => window.clearTimeout(timer);
+    return () => {window.clearTimeout(timer);controller.abort();};
   }, [searchQuery, adminUser]);
 
   const handleLogout = async () => {
@@ -313,7 +323,8 @@ export function AdminDashboard({
     if (listingActions.current.has(id)) return;
     listingActions.current.add(id);
     try {
-      const updated=await updateListingStatus(id, status);
+      const updated=await updateListingStatus(id, status,{adminMode:true});
+      invalidateListingReads();
       setListings(current=>current.map(item=>item.id===id?updated.listing:item));
       setSearchResults(current=>current?{...current,listings:current.listings.map(item=>item.id===id?updated.listing:item)}:current);
       loadedResources.current.delete('overview');
@@ -328,7 +339,7 @@ export function AdminDashboard({
       );
 
       onDataChanged();
-      void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
+      if(activeSection==='overview')void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر تحديث الحالة.');
     } finally {
@@ -340,13 +351,14 @@ export function AdminDashboard({
     if (listingActions.current.has(id)) return;
     listingActions.current.add(id);
     try {
-      await deleteListingApi(id);
+      await deleteListingApi(id,{adminMode:true});
+      invalidateListingReads();
       notify('تم حذف المنشور نهائياً.');
       setListings(current=>current.filter(item=>item.id!==id));
       setSearchResults(current=>current?{...current,listings:current.listings.filter(item=>item.id!==id)}:current);
       loadedResources.current.delete('overview');
       onDataChanged();
-      void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
+      if(activeSection==='overview')void loadResource('overview:'+activityDays,()=>fetchAdminOverview(activityDays,true),setOverview,true);
     } catch (err: any) {
       notify(err?.message || 'تعذر حذف المنشور.');
     } finally {

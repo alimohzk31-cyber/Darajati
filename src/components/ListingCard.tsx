@@ -3,7 +3,7 @@ import { Heart, MapPin } from 'lucide-react';
 import { formatArabicDate, formatPriceThousands, Listing } from '../types';
 import { ProgressiveImage } from './BrandLogo';
 
-export function ListingCard({listing,isFavorite,onToggleFavorite,onSelect,eager=false}: {
+export const ListingCard=React.memo(function ListingCard({listing,isFavorite,onToggleFavorite,onSelect,eager=false}: {
   listing: Listing;
   isFavorite: boolean;
   onToggleFavorite: (id: number) => void;
@@ -33,4 +33,4 @@ export function ListingCard({listing,isFavorite,onToggleFavorite,onSelect,eager=
     </div>
     <button type="button" className="listing-card__favorite text-slate-400 hover:text-[#F96B11]" aria-label={isFavorite?'إزالة من المفضلة':'إضافة إلى المفضلة'} aria-pressed={isFavorite} onClick={event=>{event.stopPropagation();onToggleFavorite(listing.id);}}><Heart className={`w-5 h-5 ${isFavorite?'fill-[#F96B11] text-[#F96B11]':''}`}/></button>
   </article>;
-}
+});

@@ -1377,7 +1377,7 @@ app.get('/api/admin/listings', asyncRoute(requireAdmin), asyncRoute(async (req, 
       FROM listings l
       JOIN categories c ON c.id = l.category_id
       ${where}
-      ORDER BY CASE WHEN l.status = 'pending' THEN 0 ELSE 1 END, l.created_at DESC
+      ORDER BY ${validStatus?"l.created_at DESC,l.id DESC":"CASE WHEN l.status = 'pending' THEN 0 ELSE 1 END,l.created_at DESC,l.id DESC"}
     `)
         .all(...params);
     res.json(rows.map(formatListingRow));
@@ -1397,6 +1397,17 @@ app.get('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (r
         return;
     }
     res.json({ listing: formatListingRow(row), isOwner: true });
+}));
+app.patch('/api/admin/listings/:id/status',asyncRoute(requireAdmin),asyncRoute(async(req,res)=>{
+ const id=Number(req.params.id),status=String(req.body?.status||'');
+ if(!Number.isSafeInteger(id)||id<=0||!['pending','approved','sold','rejected'].includes(status)){res.status(400).json({error:'معرف المنشور أو الحالة غير صالح.'});return;}
+ // One atomic query changes the row, records the audit and returns the card.
+ const updated=await db.prepare(`WITH changed AS (UPDATE listings SET status=?,updated_at=datetime('now') WHERE id=? RETURNING *),
+ audit AS (INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details)
+ SELECT 'listing_status_changed','admin',?,'listing',id::text,? FROM changed)
+ SELECT l.*,c.name_ar AS category_name,c.slug AS category_slug,c.is_parts_or_accessories FROM changed l JOIN categories c ON c.id=l.category_id`).get(status,id,getClientIp(req).slice(0,80),`status=${status}`);
+ if(!updated){res.status(404).json({error:'المنشور غير موجود.'});return;}
+ res.json({listing:formatListingRow(updated)});
 }));
 app.patch('/api/admin/listings/:id', asyncRoute(requireAdmin), asyncRoute(async (req,res)=>{
  const result=await editAdminListing(Number(req.params.id),req.body||{},getOwnerCookieHash(req),sanitizeMediaUrl,normalizePhoneServer);

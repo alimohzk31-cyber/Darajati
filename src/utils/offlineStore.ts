@@ -18,6 +18,7 @@ const MAX_CACHED_LISTINGS = 150;
 let memoryCache:PublicOfflineCache|null=null;
 let writeQueue=Promise.resolve();
 let imageWarmupTimer:ReturnType<typeof setTimeout>|undefined;
+let imageWarmupResume:(()=>void)|undefined;
 export async function initializeOfflineStore(){
  const saved=await readSnapshot();
  try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)await persistSnapshot(memoryCache);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);}catch{memoryCache=null;}
@@ -122,9 +123,14 @@ function writePublicOfflineCache(cache:PublicOfflineCache):void {
  memoryCache=clean;
  writeQueue=writeQueue.then(()=>persistSnapshot(clean)).catch(()=>{});
  window.dispatchEvent(new Event('darajati-cache-updated'));
- if(navigator.onLine){clearTimeout(imageWarmupTimer);imageWarmupTimer=setTimeout(()=>{
+ if(navigator.onLine){clearTimeout(imageWarmupTimer);if(imageWarmupResume){document.removeEventListener('visibilitychange',imageWarmupResume);imageWarmupResume=undefined;}const warm=()=>{
+  // Offline preparation must not compete with the visible page or an editor.
+  if(document.hidden){imageWarmupResume=()=>{imageWarmupResume=undefined;warm();};document.addEventListener('visibilitychange',imageWarmupResume,{once:true});return;}
+  if(document.querySelector('form,.admin-workspace,.voice-search-button[aria-pressed="true"]')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete)){
+   imageWarmupTimer=setTimeout(warm,1000);return;
+  }
   void cachePublicImages([...clean.listings.map(i=>thumbnailUrl((i.images.find(img=>img.isCover)||i.images[0])?.url||'',480)).filter(Boolean),...clean.sliders.map(s=>thumbnailUrl(s.image_url,960)),...clean.categories.map(c=>thumbnailUrl(c.image_url,480)),...clean.listings.flatMap(i=>i.images.map(img=>thumbnailUrl(img.url,960)))]);
- },2500);}
+ };imageWarmupTimer=setTimeout(warm,2500);}
 }
 
 export function hasSavedOfflineBrowseData(): boolean {
@@ -297,7 +303,7 @@ export async function purgeAdminAndSensitiveOfflineCaches(): Promise<void> {
               const url = req.url;
               if (
                 /\/(admin|api\/admin|api\/health)(\/|$|\?)/i.test(url) ||
-                /AdminDashboard/i.test(url)
+                /Admin(?:Dashboard|ListingEditor)/i.test(url)
               ) {
                 await cache.delete(req);
               }

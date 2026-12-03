@@ -15,6 +15,10 @@ export function cachePublicImages(urls:string[]){
   if(!navigator.onLine||!('caches'in window))return;
   const cache=await caches.open(MEDIA_CACHE);
   for(const value of [...new Set(urls)].slice(0,MAX_IMAGES)){
+   while(navigator.onLine&&(document.hidden||document.querySelector('form,.admin-workspace,.voice-search-button[aria-pressed="true"]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete))){
+    if(document.hidden)await new Promise<void>(resolve=>{const resume=()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('offline',resume);resolve();};document.addEventListener('visibilitychange',resume,{once:true});window.addEventListener('offline',resume,{once:true});});
+    else await new Promise(resolve=>setTimeout(resolve,1000));
+   }
    if(!navigator.onLine)break;
    const url=new URL(value,location.origin);
    if(url.origin!==location.origin||!/\/(uploads\/images|src\/assets\/images|assets)\//.test(url.pathname))continue;
@@ -22,7 +26,7 @@ export function cachePublicImages(urls:string[]){
    try{const response=await fetch(url.href,{credentials:'include',priority:'low',signal:AbortSignal.timeout(15000)});if(!response.ok||response.headers.get('X-Darajati-Media-Scope')!=='public')continue;const bytes=await response.clone().arrayBuffer();if(bytes.byteLength>5*1024*1024)continue;await cache.put(url.href,response);}catch{/* Offline: retain the last complete cache and allow the next image to proceed. */}
   }
   let total=0;const requests=await cache.keys();
-  for(let i=requests.length-1;i>=0;i--){const response=await cache.match(requests[i]);const size=response? (await response.clone().arrayBuffer()).byteLength:0;total+=size;if(total>MAX_BYTES||requests.length-i>MAX_IMAGES)await cache.delete(requests[i]);}
+  for(let i=requests.length-1;i>=0;i--){const response=await cache.match(requests[i]);const size=response?Number(response.headers.get('Content-Length'))||(await response.clone().arrayBuffer()).byteLength:0;total+=size;if(total>MAX_BYTES||requests.length-i>MAX_IMAGES)await cache.delete(requests[i]);}
  }).catch(()=>{});
  return mediaQueue;
 }

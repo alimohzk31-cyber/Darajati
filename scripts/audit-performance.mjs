@@ -18,6 +18,10 @@ try{
    if(/\.supabase\.co$/.test(u.hostname)){const parts=u.pathname.match(/\/object\/(?:public|sign)\/[^/]+\/(.+)/);if(parts)key=decodeURIComponent(parts[1]);else {item.external=true;report.media.push(item);continue;}}
    else if(/darajati(?:-production)?\.up\.railway\.app/.test(u.hostname))key=u.pathname.slice(1);else {item.external=true;report.media.push(item);continue;}
   }
+  if(key.startsWith('marketing/')||key.startsWith('src/assets/')){
+   // These are application artwork, shipped with the web build, not Storage objects.
+   const t=performance.now();const response=await fetch((process.env.TEST_BASE_URL||'https://darajati.up.railway.app')+'/'+key);item.source='application';item.key=key;item.ms=Math.round(performance.now()-t);item.ok=response.ok;item.bytes=(await response.arrayBuffer()).byteLength;if(!response.ok)report.failures.push({key,listingIds,status:response.status});report.media.push(item);continue;
+  }
   const t=performance.now();const {data,error}=await storage.download(key);item.key=key;item.ms=Math.round(performance.now()-t);item.ok=!error;item.bytes=data?.size||0;
   if(error)report.failures.push({key,listingIds,status:error.statusCode||error.status||null});report.media.push(item);
  }

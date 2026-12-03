@@ -1,4 +1,5 @@
 import type {ServiceDetails} from '../../shared/maintenance';
+import {fetchJsonResponse} from './jsonTransport';
 import {reconcilePublicIds} from './offlineStore';
 import {
   AdminAuditLog,
@@ -219,16 +220,14 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
   }
 
   let res: Response;
+  let data:any;
   const versionAtStart = successfulResponseVersion;
-  const controller = new AbortController();
-  const timeout = window.setTimeout(() => controller.abort(), method === 'GET' ? 30000 : 120000);
   try {
-    res = await fetch(apiUrl(url), {
+    ({response:res,data}=await fetchJsonResponse(apiUrl(url), {
       ...options,
       headers,
       credentials: 'include',
-      signal: options.signal || controller.signal,
-    });
+    },method === 'GET' ? 30000 : 120000));
   } catch (error) {
     if(options.signal?.aborted)throw error;
     // A failed individual request is not proof the entire server is down.
@@ -240,8 +239,6 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
       undefined,
       true
     );
-  } finally {
-    window.clearTimeout(timeout);
   }
 
   // Detect proxy / gateway offline responses
@@ -253,13 +250,6 @@ async function performRequestJson<T>(url: string, options: RequestInit = {}): Pr
       undefined,
       true
     );
-  }
-
-  let data: any = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
   }
 
   if (data === null || typeof data !== 'object') {
@@ -288,7 +278,8 @@ export async function compressImageFile(file: File): Promise<File> {
   if (!file.type.startsWith('image/')) return file;
   if (typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined') {
     const compressed = await new Promise<File | null>(resolve => {
-      const worker = new Worker(new URL('./imageCompression.worker.ts', import.meta.url), {type: 'module'});
+      let worker:Worker;
+      try{worker=new Worker(new URL('./imageCompression.worker.ts', import.meta.url), {type: 'module'});}catch{resolve(null);return;}
       const finish = (result: File | null) => { clearTimeout(timer); worker.terminate(); resolve(result); };
       const timer = setTimeout(() => finish(null), 30000);
       worker.onerror = () => finish(null);
@@ -608,7 +599,7 @@ export function updateListingStatus(
 ): Promise<{ listing: Listing }> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (auth.ownerToken) headers['X-Owner-Token'] = auth.ownerToken;
-  return requestJson(`/api/listings/${id}/status`, {
+  return requestJson(auth.adminMode?`/api/admin/listings/${id}/status`:`/api/listings/${id}/status`, {
     method: 'PATCH',
     headers,
     body: JSON.stringify({ status }),
@@ -834,9 +825,9 @@ export function fetchAdminOverview(
 }
 
 export function searchAdminApi(
-  q: string
+  q: string,signal?:AbortSignal
 ): Promise<{ listings: Listing[]; categories: Category[] }> {
-  return requestJson(`/api/admin/search?q=${encodeURIComponent(q)}`);
+  return requestJson(`/api/admin/search?q=${encodeURIComponent(q)}`,{signal});
 }
 
 export function fetchAdminNotifications(): Promise<AdminNotification[]> {

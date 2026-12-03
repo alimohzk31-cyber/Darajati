@@ -47,7 +47,7 @@ export default defineConfig(({command, mode}) => {
             { src: `pwa-maskable-512x512.png?v=${iconVersion}`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
           ],
         },
-        injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],globIgnores:['marketing/**','**/AdminDashboard*','**/file_*.png','pwa-*.png','apple-touch-icon.png','icon.svg']},
+        injectManifest:{globPatterns:['**/*.{js,css,html,ico,png,webp,svg,woff,woff2}'],globIgnores:['marketing/**','**/AdminDashboard*','**/AdminListingEditor*','**/file_*.png','pwa-*.png','apple-touch-icon.png','icon.svg']},
         devOptions:{enabled:false},
       }),
       // Copies src/assets into dist/ so root-relative URLs like

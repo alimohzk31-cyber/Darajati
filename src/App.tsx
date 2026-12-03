@@ -63,7 +63,8 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 
 const loadAdminDashboard=()=>import('./components/AdminDashboard');
 const AdminDashboard = React.lazy(loadAdminDashboard);
-const LazyAddListingModal = React.lazy(() => import('./components/AddListingModal').then(module=>({default:module.AddListingModal})));
+const loadAddListingModal=()=>import('./components/AddListingModal').then(module=>({default:module.AddListingModal}));
+const LazyAddListingModal=React.lazy(loadAddListingModal);
 function AddListingModal(props: React.ComponentProps<typeof LazyAddListingModal>) {
  return props.isOpen ? <Suspense fallback={null}><LazyAddListingModal {...props}/></Suspense> : null;
 }
@@ -444,6 +445,8 @@ export default function App() {
     return task;
   }, []);
 
+  const selectPublicListing=useCallback((listing:Listing)=>{void openListingDetail(listing.id,true);},[openListingDetail]);
+
   useEffect(() => {
     if (route.type === 'listing_detail' && (!detailListing || detailListing.id !== route.listingId)) {
       openListingDetail(route.listingId, false);
@@ -464,6 +467,7 @@ export default function App() {
   }, [isOnline, loadBootData, loadListings, openListingDetail, route]);
 
   const handleRequestOpenAdd = useCallback(async () => {
+    if(isOnline)void loadAddListingModal().catch(()=>{});
     if (!isOnline || !(await checkServerReachable())) {
       showTransientNotice('إضافة دراجة تحتاج اتصالًا بالإنترنت');
       return;
@@ -515,9 +519,9 @@ export default function App() {
     window.scrollTo({ top: 0 });
   };
 
-  const handleToggleFavorite = (id: number) => {
+  const handleToggleFavorite = useCallback((id: number) => {
     setFavorites(toggleFavoriteLocal(id));
-  };
+  },[]);
 
   const resetAllFilters = () => {
     setSearchInput('');
@@ -1347,14 +1351,14 @@ export default function App() {
                   </button>
                 </div>
               ) : searchActive || listings.length === 0 ? (
-                <SearchResults items={listings} nearResults={nearResults} favorites={favorites} onToggleFavorite={handleToggleFavorite} onSelect={selected=>openListingDetail(selected.id,true)}/>
+                <SearchResults items={listings} nearResults={nearResults} favorites={favorites} onToggleFavorite={handleToggleFavorite} onSelect={selectPublicListing}/>
               ) : (
                 route.type === 'tab' && route.tab === 'home' ? <LatestListings
                   listings={listings}
                   favorites={favorites}
                   resetKey={JSON.stringify([debouncedSearch, governorate, effectiveCategoryId, minPrice, maxPrice, sortBy, filterCondition, filterBrand, ignoredChips])}
                   onToggleFavorite={handleToggleFavorite}
-                  onSelect={(selected) => openListingDetail(selected.id, true)}
+                  onSelect={selectPublicListing}
                 /> :
                 /* Listings Grid */
                 <div className="latest-listings">
@@ -1365,7 +1369,7 @@ export default function App() {
                       listing={item}
                       isFavorite={favorites.includes(item.id)}
                       onToggleFavorite={handleToggleFavorite}
-                      onSelect={(selected) => openListingDetail(selected.id, true)}
+                      onSelect={selectPublicListing}
                     />
                   ))}
                 </div>
