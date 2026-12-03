@@ -111,6 +111,7 @@ export interface SmartSearchClarification {
 
 export interface SmartSearchResponse {
   publicSynonyms?: Array<{term:string;target_type:string;canonical_value:string;category_id:number|null;is_active:boolean}>;
+  publicDictionaryVersion?:string;
   items: Listing[];
   nearResults: NearListingResult[];
   chips: SmartSearchChip[];

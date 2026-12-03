@@ -204,7 +204,7 @@ export default function App() {
 
     const onOnlineEvent = () => {
       setInternetOffline(false);
-      checkServerReachable();
+      checkServerReachable(true);
     };
     const onOfflineEvent = () => {
       setInternetOffline(true);
@@ -829,7 +829,7 @@ export default function App() {
   return (
     <div className="darajati-app min-h-screen bg-[#F4F6F9] flex flex-col pb-28">
       {/* Compact Offline Browsing Banner */}
-      {internetOffline && (<p role="status" className="text-center text-red-600 text-xs font-semibold py-1 px-4">لا يوجد اتصال بالإنترنت</p>)}
+      {internetOffline && (<p role="status" data-connectivity-banner className="text-center text-red-600 text-xs font-semibold py-1 px-4">لا يوجد اتصال بالإنترنت</p>)}
 
       {/* Transient Offline Action Toast (e.g. Add Bike requires Internet) */}
       {offlineActionNotice && (

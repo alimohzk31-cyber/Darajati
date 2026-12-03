@@ -780,6 +780,7 @@ app.get('/api/search', asyncRoute(async (req, res) => {
         .filter(Boolean)
         .slice(0, 15);
     const result = await runSmartSearch({
+        dictionaryVersion:String(req.query.dictionaryVersion||'').slice(0,64),
         q,
         governorate,
         categoryId,
@@ -948,30 +949,19 @@ app.post('/api/listings', asyncRoute(async (req, res) => {
     const ownerToken = generateToken(24);
     const ownerCode = generateOwnerCode();
     const initialStatus = 'pending'; // Exclusively pending on creation; Admin alone can approve!
-    const result = await tx
-        .prepare(`
-      INSERT INTO listings (
-        title, brand, category_id, governorate, area, model_year, engine_cc, motor_watts, condition,
-        price_iqd, negotiable, phone, description, keywords, images_json, video_url,
-        status, is_demo, owner_token_hash, owner_code_hash
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)
-    `)
-        .run(cleanTitle, String(brand || '').trim().slice(0, 80), cat.id, String(governorate).trim().slice(0, 60), String(area || '').trim().slice(0, 80), service ? null : parsedYear, service ? null : parsedCc ? Math.round(parsedCc) : null, service ? null : parsedWatts ? Math.round(parsedWatts) : null, service ? 'used' : condition, Math.round(parsedPrice), (service && parsedPrice === 0) || negotiable ? 1 : 0, cleanPhone, cleanDesc, String(keywords || '').trim().slice(0, 300), JSON.stringify(cleanImages), cleanVideoUrl, initialStatus, sha256(ownerToken), sha256(ownerCode));
-    const listingId = Number(result.lastInsertRowid);
-    if(serviceDetails) await tx.prepare('UPDATE listings SET service_details=?::jsonb WHERE id=?').run(JSON.stringify(serviceDetails),listingId);
-    // Link uploaded media assets to this listing and grant owner cookie preview access
-    const ownerSid = getOrCreateOwnerMediaCookie(req, res);
-    const ownerSidHash = sha256(ownerSid);
-    await tx.prepare(`INSERT OR IGNORE INTO owner_media_grants (token_hash, listing_id) VALUES (?, ?)`).run(ownerSidHash, listingId);
-    await tx.prepare('UPDATE media_assets SET listing_id=? WHERE filename=ANY(?::text[])').run(listingId, mediaUrls.map(url => path.basename(url)));
-    await tx.prepare(`INSERT INTO admin_notifications (type, title, body, target_section, target_id) VALUES (?, ?, ?, ?, ?)`).run('new_listing', 'طلب نشر دراجة/منتج جديد قيد المراجعة', `${cleanTitle} · ${String(governorate).trim()}`, 'pending', listingId);
-    const createdRow = await tx
-        .prepare(`
-      SELECT l.*, c.name_ar as category_name, c.slug as category_slug, c.is_parts_or_accessories
-      FROM listings l JOIN categories c ON c.id = l.category_id
-      WHERE l.id = ?
-    `)
-        .get(listingId);
+    const ownerSidHash=sha256(getOrCreateOwnerMediaCookie(req,res));
+    // Locks and the duplicate check above remain separate statements so a request
+    // waiting on a concurrent publisher gets a fresh READ COMMITTED snapshot.
+    // All successful creation writes and the returned row use one round trip.
+    const createdRow=await tx.prepare(
+      `WITH created AS (
+       INSERT INTO listings(title,brand,category_id,governorate,area,model_year,engine_cc,motor_watts,condition,price_iqd,price_unit,negotiable,phone,description,keywords,images_json,video_url,status,is_demo,owner_token_hash,owner_code_hash,service_details)
+       VALUES(?,?,?,?,?,?,?,?,?,?,'iqd',?,?,?,?,?,?,?,0,?,?,?::jsonb) RETURNING *),
+      owner_grant AS (INSERT INTO owner_media_grants(token_hash,listing_id) SELECT ?,id FROM created ON CONFLICT DO NOTHING),
+      linked AS (UPDATE media_assets SET listing_id=(SELECT id FROM created) WHERE filename=ANY(?::text[])),
+      notified AS (INSERT INTO admin_notifications(type,title,body,target_section,target_id) SELECT ?,?,?,?,id FROM created)
+      SELECT l.*,c.name_ar AS category_name,c.slug AS category_slug,c.is_parts_or_accessories FROM created l JOIN categories c ON c.id=l.category_id`
+    ).get(cleanTitle,String(brand||'').trim().slice(0,80),cat.id,String(governorate).trim().slice(0,60),String(area||'').trim().slice(0,80),service?null:parsedYear,service?null:parsedCc?Math.round(parsedCc):null,service?null:parsedWatts?Math.round(parsedWatts):null,service?'used':condition,Math.round(parsedPrice),(service&&parsedPrice===0)||negotiable?1:0,cleanPhone,cleanDesc,String(keywords||'').trim().slice(0,300),JSON.stringify(cleanImages),cleanVideoUrl,initialStatus,sha256(ownerToken),sha256(ownerCode),serviceDetails?JSON.stringify(serviceDetails):null,ownerSidHash,mediaUrls.map(url=>path.basename(url)),'new_listing','طلب نشر دراجة/منتج جديد قيد المراجعة',`${cleanTitle} · ${String(governorate).trim()}`,'pending');
     return {
         listing: formatListingRow(createdRow),
         ownerToken,

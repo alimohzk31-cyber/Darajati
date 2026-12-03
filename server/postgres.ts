@@ -10,7 +10,13 @@ if(!/^[a-z][a-z0-9_]*$/.test(schema))throw new Error('Invalid database schema');
 if(schema!=='public'&&process.env.NODE_ENV!=='test')throw new Error('Non-public schemas are test-only');
 export const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, min:1, max: 5, keepAlive:true,keepAliveInitialDelayMillis:10000,options:`-c search_path=${schema}`,
   ssl: process.env.PGSSL === 'disable' && process.env.NODE_ENV === 'test' ? false : { rejectUnauthorized: true, ca: fs.readFileSync(process.env.SUPABASE_CA_PATH || 'supabase-root.crt','utf8') },
-  connectionTimeoutMillis: 15000, idleTimeoutMillis: 30000, statement_timeout: 15000 });
+  connectionTimeoutMillis: 15000, idleTimeoutMillis: 30000, statement_timeout: 15000, query_timeout: 20000,
+  // Supabase's pooler can ignore startup timeout parameters. Await SQL setup
+  // before lending a connection; failed initialization destroys it in pg-pool.
+  onConnect: async client => {
+   const setup:pg.QueryConfig & {query_timeout:number}={text:"SET statement_timeout='15s'; SET lock_timeout='10s'; SET idle_in_transaction_session_timeout='30s'",query_timeout:5000};
+   await client.query(setup);
+  } });
 pool.on('error', () => console.error('Database idle connection lost; the pool will reconnect on the next request.'));
 
 // Keeps the existing parameterized repository queries while adapting the small
@@ -48,9 +54,17 @@ export const db = {
  ...repository(pool),
  async transaction<T>(work: (tx: ReturnType<typeof repository>) => Promise<T>): Promise<T> {
   const client=await pool.connect();
+  let discard: Error | undefined;
   try {await client.query('BEGIN');const result=await work(repository(client));await client.query('COMMIT');return result;}
-  catch(error){await client.query('ROLLBACK');throw error;}
-  finally{client.release();}
+  catch(error){
+   // A client-side read deadline does not cancel an in-flight server query.
+   // Destroy that connection instead of queuing rollback behind the stuck query.
+   if(error instanceof Error && error.message==='Query read timeout') discard=error;
+   else try {const rollback:pg.QueryConfig & {query_timeout:number}={text:'ROLLBACK',query_timeout:5000};await client.query(rollback);}
+   catch(rollbackError){discard=rollbackError instanceof Error?rollbackError:new Error('Rollback failed');}
+   throw error;
+  }
+  finally{client.release(discard);}
  },
  async close(){await pool.end();},
 };

@@ -1,4 +1,5 @@
 import {searchLocalListings} from '../../shared/smartSearch';
+import {latestTask} from './latestTask';
 import {MAINTENANCE_SERVICES} from '../../shared/maintenance';
 import {listingPriceIQD} from '../../shared/listingPrice';
 import {readSnapshot,persistSnapshot,cachePublicImages,removeCachedImages} from './offlineDb';
@@ -16,20 +17,21 @@ import {
 const PUBLIC_OFFLINE_CACHE_KEY = 'darajati_public_cache_v1';
 const MAX_CACHED_LISTINGS = 150;
 let memoryCache:PublicOfflineCache|null=null;
-let writeQueue=Promise.resolve();
+const snapshotWrites=latestTask<PublicOfflineCache>(async snapshot=>{await persistSnapshot(snapshot);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);});
 let imageWarmupTimer:ReturnType<typeof setTimeout>|undefined;
 let imageWarmupResume:(()=>void)|undefined;
 export async function initializeOfflineStore(){
  const saved=await readSnapshot();
- try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)await persistSnapshot(memoryCache);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);}catch{memoryCache=null;}
+ try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)void snapshotWrites.push(memoryCache);}catch{memoryCache=null;}
 }
 export function lastOfflineUpdate(){return memoryCache?.savedAt||0;}
-export async function flushOfflineWrites(){await writeQueue;}
-export function reconcilePublicIds(ids:number[]){const current=loadPublicOfflineCache();if(!current)return;const allowed=new Set(ids);const removed=current.listings.filter(i=>!allowed.has(i.id));void removeCachedImages(removed.flatMap(i=>i.images.map(img=>mediaUrl(img.url))));writePublicOfflineCache({...current,listings:current.listings.filter(i=>allowed.has(i.id)),detailIds:current.detailIds.filter(id=>allowed.has(id))});}
+export async function flushOfflineWrites(){await snapshotWrites.flush();}
+export function reconcilePublicIds(ids:number[],checkedIds:number[]){const current=loadPublicOfflineCache();if(!current)return;const allowed=new Set(ids),checked=new Set(checkedIds);const keep=(id:number)=>!checked.has(id)||allowed.has(id);const removed=current.listings.filter(i=>!keep(i.id));void removeCachedImages(removed.flatMap(i=>i.images.map(img=>mediaUrl(img.url))));writePublicOfflineCache({...current,listings:current.listings.filter(i=>keep(i.id)),detailIds:current.detailIds.filter(keep)});}
 
 
 export interface PublicOfflineCache {
   publicSynonyms?: NonNullable<SmartSearchResponse['publicSynonyms']>;
+  publicDictionaryVersion?:string;
   categories: Category[];
   sliders: SliderItem[];
   listings: Listing[];
@@ -109,6 +111,7 @@ export function loadPublicOfflineCache(): PublicOfflineCache | null {
       listings,
       detailIds,
       savedAt: Number(parsed.savedAt) || 0,
+      publicDictionaryVersion:typeof parsed.publicDictionaryVersion==='string'&&/^[a-f0-9]{64}$/.test(parsed.publicDictionaryVersion)?parsed.publicDictionaryVersion:undefined,
       publicSynonyms:Array.isArray(parsed.publicSynonyms)?parsed.publicSynonyms.filter(item=>item&&item.is_active===true&&typeof item.term==='string'&&typeof item.canonical_value==='string'&&['brand','category','keyword'].includes(item.target_type)).slice(0,500).map(item=>({term:item.term.slice(0,120),target_type:item.target_type,canonical_value:item.canonical_value.slice(0,240),category_id:Number.isSafeInteger(Number(item.category_id))?Number(item.category_id):null,is_active:true})):[],
     };
   } catch {
@@ -121,7 +124,7 @@ function writePublicOfflineCache(cache:PublicOfflineCache):void {
  while(new TextEncoder().encode(JSON.stringify(clean)).byteLength>2*1024*1024 && clean.listings.length)clean.listings.pop();
  const retained=new Set(clean.listings.map(i=>i.id));clean.detailIds=clean.detailIds.filter(id=>retained.has(id));
  memoryCache=clean;
- writeQueue=writeQueue.then(()=>persistSnapshot(clean)).catch(()=>{});
+ void snapshotWrites.push(clean);
  window.dispatchEvent(new Event('darajati-cache-updated'));
  if(navigator.onLine){clearTimeout(imageWarmupTimer);if(imageWarmupResume){document.removeEventListener('visibilitychange',imageWarmupResume);imageWarmupResume=undefined;}const warm=()=>{
   // Offline preparation must not compete with the visible page or an editor.
@@ -138,9 +141,10 @@ export function hasSavedOfflineBrowseData(): boolean {
   return Boolean(cache && (cache.categories.length > 0 || cache.listings.length > 0));
 }
 
-export function savePublicSearchDictionary(synonyms:NonNullable<SmartSearchResponse['publicSynonyms']>){
+export function savePublicSearchDictionary(synonyms:NonNullable<SmartSearchResponse['publicSynonyms']>,version?:string){
  const current=loadPublicOfflineCache()||{categories:[],sliders:[],listings:[],detailIds:[],savedAt:Date.now()};
- writePublicOfflineCache({...current,publicSynonyms:synonyms.filter(s=>s.is_active&&['brand','category','keyword'].includes(s.target_type)).slice(0,500).map(s=>({term:String(s.term).slice(0,120),target_type:s.target_type,canonical_value:String(s.canonical_value).slice(0,240),category_id:s.category_id?Number(s.category_id):null,is_active:true}))});
+ if(version&&current.publicDictionaryVersion===version)return;
+ writePublicOfflineCache({...current,publicDictionaryVersion:version,publicSynonyms:synonyms.filter(s=>s.is_active&&['brand','category','keyword'].includes(s.target_type)).slice(0,500).map(s=>({term:String(s.term).slice(0,120),target_type:s.target_type,canonical_value:String(s.canonical_value).slice(0,240),category_id:s.category_id?Number(s.category_id):null,is_active:true}))});
 }
 
 export function savePublicCategoriesOffline(categories: Category[]): void {
@@ -190,10 +194,9 @@ export function savePublicListingsOffline(items: Listing[], replaceUnfiltered = 
 
   let merged: Listing[];
   if (replaceUnfiltered) {
-    // Keep newly synced unfiltered listings first, preserve any other previously cached approved listings up to limit
-    const incomingIds = new Set(cleanIncoming.map((i) => i.id));
-    const others = existing.listings.filter((i) => !incomingIds.has(i.id));
-    merged = [...cleanIncoming, ...others];
+    // This endpoint returns the complete unfiltered public set (no pagination).
+    // Absence is authoritative: never keep a formerly public rejected/deleted row.
+    merged = cleanIncoming;
   } else {
     const map = new Map<number, Listing>();
     for (const item of cleanIncoming) map.set(item.id, item);

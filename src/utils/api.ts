@@ -55,6 +55,8 @@ let lastKnownServerOnline: boolean =
   typeof navigator !== 'undefined' ? navigator.onLine : true;
 let successfulResponseVersion = 0;
 let reachabilityCheck: Promise<boolean> | undefined;
+let reachabilityController:AbortController|undefined;
+let reachabilityGeneration=0;
 const HEALTH_TIMEOUT_MS = 15000;
 let connectivityReason: 'offline'|'server'|'slow' = 'slow';
 export function getConnectivityMessage(): string {
@@ -111,7 +113,7 @@ export function subscribeServerConnectivity(
 /**
  * Verifies real reachability to the origin server rather than trusting navigator.onLine alone.
  */
-export async function checkServerReachable(): Promise<boolean> {
+export async function checkServerReachable(forceFresh=false): Promise<boolean> {
   if (isStaticWithoutBackend) return false;
   if (isFileProtocol) {
     setServerConnectivityState(true);
@@ -124,10 +126,13 @@ export async function checkServerReachable(): Promise<boolean> {
 
   // Startup, focus, visibility and writes often check at the same time. Share
   // one live probe instead of racing several independent timeout results.
+  if(forceFresh){reachabilityController?.abort();reachabilityCheck=undefined;}
   if (reachabilityCheck) return reachabilityCheck;
+  const generation=++reachabilityGeneration;
   const versionAtStart = successfulResponseVersion;
   reachabilityCheck = (async () => {
     const controller = new AbortController();
+    reachabilityController=controller;
     const timeout = window.setTimeout(() => controller.abort(), HEALTH_TIMEOUT_MS);
     try {
       const res = await fetch(apiUrl(`/api/health?_t=${Date.now()}`), {
@@ -135,16 +140,17 @@ export async function checkServerReachable(): Promise<boolean> {
       });
       const data = res.ok ? await res.json().catch(() => null) : null;
       const reachable = Boolean(res.ok && res.headers.get('X-Darajati-Live') === '1' && data?.ok === true);
+      if(generation!==reachabilityGeneration)return false;
       if (reachable) setServerConnectivityState(true);
       else if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false,res.status>=500?'server':'slow');
       return reachable;
     } catch {
       // A slow/failed old probe cannot invalidate a newer successful API call.
-      if (successfulResponseVersion === versionAtStart) setServerConnectivityState(false);
+      if (generation===reachabilityGeneration&&successfulResponseVersion === versionAtStart) setServerConnectivityState(false);
       return false;
     } finally {
       window.clearTimeout(timeout);
-      reachabilityCheck = undefined;
+      if(generation===reachabilityGeneration){reachabilityCheck = undefined;reachabilityController=undefined;}
     }
   })();
   return reachabilityCheck;
@@ -437,11 +443,15 @@ export interface ListingsQuery {
   brand?: string;
 }
 
+let searchCacheVersion=0;
 export async function fetchSmartSearch(
   query: ListingsQuery,
   signal?: AbortSignal
 ): Promise<SmartSearchResponse> {
+  const cacheVersion=++searchCacheVersion;
   const params = new URLSearchParams();
+  const dictionaryVersion=loadPublicOfflineCache()?.publicDictionaryVersion;
+  if(dictionaryVersion)params.set('dictionaryVersion',dictionaryVersion);
   if (query.q?.trim()) params.set('q', query.q.trim());
   if (query.governorate && query.governorate !== 'جميع المحافظات') {
     params.set('governorate', query.governorate);
@@ -472,10 +482,12 @@ export async function fetchSmartSearch(
     const res = await requestJson<SmartSearchResponse>(
     `/api/search${qs ? `?${qs}` : ''}`, {signal}
     );
-    if(res.publicSynonyms)savePublicSearchDictionary(res.publicSynonyms);
+    signal?.throwIfAborted();
+    if(cacheVersion!==searchCacheVersion)return res;
+    if(res.publicSynonyms)savePublicSearchDictionary(res.publicSynonyms,res.publicDictionaryVersion);
     savePublicListingsOffline(res.items, isUnfilteredHome);
     const cached=loadPublicOfflineCache();
-    if(cached?.listings.length){void requestJson<{ids:number[]}>(`/api/offline/status?ids=${cached.listings.map(i=>i.id).join(',')}`).then(status=>reconcilePublicIds(status.ids)).catch(()=>{/* Retain snapshots during a transient outage. */});}
+    if(!isUnfilteredHome&&cached?.listings.length){const checkedIds=cached.listings.map(i=>i.id);void requestJson<{ids:number[]}>(`/api/offline/status?ids=${checkedIds.join(',')}`).then(status=>{if(cacheVersion===searchCacheVersion&&!signal?.aborted)reconcilePublicIds(status.ids,checkedIds);}).catch(()=>{/* Retain snapshots during a transient outage. */});}
     return res;
   } catch (err) {
     if(signal?.aborted)throw err;

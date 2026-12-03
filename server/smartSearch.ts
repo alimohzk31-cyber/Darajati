@@ -1,5 +1,6 @@
 ﻿import {db} from './db.ts';
 import {listingPriceIQD} from '../shared/listingPrice.ts';
+import {createHash} from 'node:crypto';
 import {normalizeSearchText,parseLocalQuery,searchLocalListings,editDistance} from '../shared/smartSearch.ts';
 import type {SearchCategory,SearchSynonym,ParsedIntent,SearchInput} from '../shared/smartSearch.ts';
 export {editDistance};
@@ -24,9 +25,11 @@ async function publicRows(searching:boolean){
  const rows=await db.prepare(`SELECT l.*,c.name_ar AS category_name,c.slug AS category_slug,c.is_parts_or_accessories FROM listings l JOIN categories c ON c.id=l.category_id WHERE ${searching?"l.status='approved'":"l.status IN ('approved','sold')"} ORDER BY l.created_at DESC,l.id DESC`).all();
  return rows.map(row=>({...row,price_iqd:listingPriceIQD(row),price_unit:'iqd'}));
 }
-export async function runSmartSearch(input:SearchInput,formatRow:(row:any)=>any){
+export async function runSmartSearch(input:SearchInput&{dictionaryVersion?:string},formatRow:(row:any)=>any){
  const [data,rows]=await Promise.all([loadActiveCategoriesAndSynonyms(),publicRows(Boolean(input.q?.trim()))]);const result=searchLocalListings(input,rows,data.categories,data.synonyms);
- return {...result,publicSynonyms:data.synonyms.filter(synonym=>synonym.is_active&&synonym.target_type!=='ambiguous').slice(0,500).map(synonym=>({term:synonym.term,target_type:synonym.target_type,canonical_value:synonym.canonical_value,category_id:synonym.category_id,is_active:true})),items:result.items.map(formatRow),nearResults:result.nearResults.map(row=>({...formatRow(row),differenceNote:row.differenceNote}))};
+ const publicSynonyms=data.synonyms.filter(synonym=>synonym.is_active&&synonym.target_type!=='ambiguous').slice(0,500).map(synonym=>({term:synonym.term,target_type:synonym.target_type,canonical_value:synonym.canonical_value,category_id:synonym.category_id,is_active:true}));
+ const publicDictionaryVersion=createHash('sha256').update(JSON.stringify(publicSynonyms)).digest('hex');
+ return {...result,publicDictionaryVersion,...(input.dictionaryVersion===publicDictionaryVersion?{}:{publicSynonyms}),items:result.items.map(formatRow),nearResults:result.nearResults.map(row=>({...formatRow(row),differenceNote:row.differenceNote}))};
 }
 export async function getSmartSuggestions(q:string){
  if(!q.trim())return{categories:[],brands:[],listings:[],clarifications:[]};

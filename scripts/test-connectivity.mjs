@@ -36,11 +36,11 @@ try{
  });
  await page.addInitScript(()=>{
   window.__offlineWarnings=[];
-  new MutationObserver(()=>{if(document.querySelector('time'))window.__offlineWarnings.push(Date.now());}).observe(document,{childList:true,subtree:true});
+  new MutationObserver(()=>{if(document.querySelector('[data-connectivity-banner]'))window.__offlineWarnings.push(Date.now());}).observe(document,{childList:true,subtree:true});
  });
  await page.goto(base,{waitUntil:'domcontentloaded'});await page.waitForSelector('article',{timeout:60000});
  await page.waitForTimeout(6500);
- assert.equal(await page.locator('time').count(),0,'slow healthy server must remain online');
+ assert.equal(await page.locator('[data-connectivity-banner]').count(),0,'slow healthy server must remain online');
  assert.equal(await page.evaluate(()=>window.__offlineWarnings.length),0,'a healthy delayed probe must not flash Offline');
  pass('Fresh browser: healthy 5.5-second probe does not trigger false Offline');
 
@@ -51,7 +51,7 @@ try{
  await page.locator('input[placeholder*="ابحث"]').first().fill('دايوان');await response;
  await page.waitForTimeout(6000);
  assert.equal(healthCalls-startingCalls,1,'concurrent focus events share one probe');
- assert.equal(await page.locator('time').count(),0,'old probe failure must not override newer API success');
+ assert.equal(await page.locator('[data-connectivity-banner]').count(),0,'old probe failure must not override newer API success');
  pass('Concurrent probes coalesce; stale health failure cannot override newer successful API');
 
  mode='slow-read';const warningCount=await page.evaluate(()=>window.__offlineWarnings.length);
@@ -62,15 +62,15 @@ try{
  pass('A healthy 12-second data request completes without switching Offline');
 
  mode='outage';const writesBefore=writes;
- await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(14000);assert.equal(await page.locator('time').count(),0);assert.equal(await page.locator('[role=status]').count(),0);
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await page.waitForTimeout(14000);assert.equal(await page.locator('[data-connectivity-banner]').count(),0);
  assert.equal(await page.evaluate(()=>navigator.onLine),true);
  await page.getByRole('button',{name:'إضافة دراجة',exact:true}).click();assert.equal(await page.locator('input[type=file]').count(),0);assert.equal(writes,writesBefore);
  pass('503 outage does not claim internet disconnection; publishing stays blocked');
  mode='healthy';const refreshed=page.waitForResponse(r=>r.url().includes('/api/search')&&r.ok(),{timeout:60000});
- await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;await page.waitForFunction(()=>!document.querySelector('[role=status]'));
+ await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await refreshed;await page.waitForFunction(()=>!document.querySelector('[data-connectivity-banner]'));
  pass('Recovery clears warning and synchronizes listings without reload');
- await context.setOffline(true);await page.locator('[role=status]').waitFor();
- await context.setOffline(false);await page.waitForFunction(()=>!document.querySelector('[role=status]'),{},{timeout:8000});
+ await context.setOffline(true);await page.locator('[data-connectivity-banner]').waitFor();
+ await context.setOffline(false);await page.waitForFunction(()=>!document.querySelector('[data-connectivity-banner]'),{},{timeout:8000});
  pass('Actual browser Offline/Online transitions still work');
  assert.deepEqual(report.errors,[]);report.success=true;
 }catch(error){report.success=false;report.error=error.message;console.error('FAIL:',error.message);process.exitCode=1;}
