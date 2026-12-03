@@ -2,8 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Listing } from '../types';
 import { ListingCard } from './ListingCard';
 
-// Each group of four is chronological: one wide card, then three compact cards.
-// Card size never depends on the publisher, price, or advertising status.
+// One consistent row for every listing, preserving chronological order.
 export function LatestListings({ listings, favorites, onToggleFavorite, onSelect, resetKey }: {
   listings: Listing[];
   favorites: number[];
@@ -18,7 +17,6 @@ export function LatestListings({ listings, favorites, onToggleFavorite, onSelect
       {listings.slice(0, visibleCount).map((listing, index) => <ListingCard
         key={listing.id}
         listing={listing}
-        layout={index % 4 === 0 ? 'wide' : 'compact'}
         eager={index === 0}
         isFavorite={favorites.includes(listing.id)}
         onToggleFavorite={onToggleFavorite}

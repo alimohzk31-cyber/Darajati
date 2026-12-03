@@ -33,7 +33,7 @@
   scrollbar-width: none;
 }
 
-/* The reference uses a continuous navy masthead and a compact marketplace feed. */
+/* Existing masthead, slider and navigation styles. */
 .home-header { background: #031f3c; border-radius: 0 0 1rem 1rem; }
 .home-header > div:first-child { padding: .625rem 1rem .5rem; }
 .home-header > div:first-child > div + div { margin-top: .625rem; }
@@ -55,33 +55,23 @@
 .reference-slider__dot.is-active::after { width: 1rem; background: #F96B11; }
 .home-main { padding: .625rem .75rem 1rem; }
 .home-main > section > div:first-child h2 { font-size: 1.125rem; }
-.latest-listings { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; align-items: stretch; }
-.latest-listings .listing-card { min-width: 0; border-radius: .875rem; box-shadow: 0 2px 3px #0d25451a; text-align: right; }
-.listing-card--wide { grid-column: 1 / -1; flex-direction: row; }
-.listing-card--wide .listing-card__image { width: 42%; height: auto; aspect-ratio: 1.68; max-height: 19rem; }
-.listing-card--wide .listing-card__body { padding: .5rem .625rem; gap: .25rem; }
-.listing-card--wide h3 { font-size: 1rem; line-height: 1.45; -webkit-line-clamp: 2; padding-left: 1rem; }
-.listing-card--wide .listing-card__body > div:last-child { margin-top: 0; }
-.latest-listings .listing-card__metadata { white-space: normal; overflow: visible; font-size: .75rem; line-height: 1.5; margin-top: .125rem; }
-.listing-card--wide .listing-card__price { font-size: 1rem; }
-.latest-listings .listing-card__currency { font-size: .75rem; }
-.latest-listings .listing-card__negotiable { flex-basis: 100%; font-size: .6875rem; line-height: 1.4; }
-.latest-listings .listing-card__location { margin-top: .125rem; font-size: .75rem; }
-.latest-listings .listing-card__location svg { width: .75rem; height: .75rem; }
-.latest-listings .listing-card__favorite { display: flex; width: 2rem; height: 2rem; top: .125rem; left: .125rem; background: transparent; box-shadow: none; z-index: 2; }
-.latest-listings .listing-card__favorite svg { width: 1.25rem; height: 1.25rem; }
-.latest-listings .listing-card__mobile-favorite { display: none; }
-.listing-card--compact { flex-direction: column; }
-.listing-card--compact .listing-card__image { width: 100%; height: auto; aspect-ratio: 1.82; }
-.listing-card--compact .listing-card__body { padding: .25rem .375rem .375rem; gap: .125rem; }
-.listing-card--compact h3 { font-size: .8125rem; line-height: 1.4; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-.listing-card--compact .listing-card__metadata { font-size: .6875rem; }
-.listing-card--compact .listing-card__body > div:last-child { margin-top: auto; }
-.listing-card--compact .listing-card__price { font-size: .8125rem; overflow-wrap: anywhere; }
-.listing-card--compact .listing-card__currency { font-size: .6875rem; }
-.latest-listings .listing-card__body > div:last-child > div:first-child { gap: 0 .25rem; }
-.listing-card--compact .listing-card__location { font-size: .6875rem; }
-.listing-card--compact .listing-card__favorite svg:not(.fill-\[\#F96B11\]) { color: white; filter: drop-shadow(0 1px 2px #0008); }
+.latest-listings { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+.listing-card { position: relative; display: flex; flex-direction: row; direction: rtl; width: 100%; min-width: 0; height: 10rem; overflow: hidden; border-radius: .875rem; text-align: right; }
+.listing-card__image { width: clamp(7rem, 34vw, 13rem); height: 100%; flex-shrink: 0; }
+.listing-card__body { flex: 1; min-width: 0; padding: .625rem .75rem; display: flex; flex-direction: column; justify-content: center; gap: .25rem; }
+.listing-card h3 { font-size: 1rem; line-height: 1.5; padding-left: 2rem; }
+.listing-card__metadata,.listing-card__location { font-size: .8125rem; line-height: 1.5; }
+.listing-card__price { font-size: 1.125rem; line-height: 1.5; }
+.listing-card__currency { font-size: .8125rem; }
+.listing-card__negotiable,.listing-card__date { font-size: .75rem; line-height: 1.5; }
+.listing-card__favorite { position: absolute; left: .25rem; top: .25rem; display: flex; align-items: center; justify-content: center; width: 2.5rem; height: 2.5rem; background: transparent; border-radius: 50%; cursor: pointer; }
+@media (min-width: 640px) {
+  .listing-card { height: 11rem; }
+  .listing-card__image { width: 14rem; }
+  .listing-card__body { padding: .75rem 1rem; gap: .375rem; }
+  .listing-card h3 { font-size: 1.125rem; }
+  .listing-card__price { font-size: 1.25rem; }
+}
 .load-more-bikes { display: block; margin: 0 auto; padding: .375rem 1.5rem; min-height: 2rem; width: min(80%, 22rem); border: 1px solid #F96B11; border-radius: 2rem; color: #0D2545; background: white; font-weight: 800; font-size: .8125rem; box-shadow: 0 1px 3px #0d254526; cursor: pointer; }
 .load-more-bikes:hover { background: #fff7ed; }
 .marketing-cover { position: relative; overflow: hidden; border-radius: .875rem; background: #031f3c; color: white; width: 100%; min-width: 0; min-height: 6rem; aspect-ratio: 5.65; display: flex; align-items: center; }
@@ -103,17 +93,6 @@
   .reference-slider__underline { height: .75rem; margin-top: .5rem; }
   .reference-slider__dots { bottom: .25rem; }
   .home-main { padding: 1rem 1.5rem; }
-  .latest-listings { gap: .875rem; }
-  .listing-card--wide .listing-card__body { padding: .75rem 1rem; }
-  .listing-card--wide h3 { font-size: 1.5rem; }
-  .latest-listings .listing-card__metadata, .latest-listings .listing-card__location { font-size: 1rem; }
-  .listing-card--compact .listing-card__body { padding: .375rem .625rem .5rem; }
-  .listing-card--compact h3 { font-size: 1rem; }
-  .listing-card--compact .listing-card__price { font-size: 1rem; }
-  .listing-card--wide .listing-card__price { font-size: 1.375rem; }
-  .latest-listings .listing-card__currency, .latest-listings .listing-card__negotiable { font-size: .875rem; }
-  .latest-listings .listing-card__favorite { width: 2.5rem; height: 2.5rem; top: .25rem; left: .25rem; }
-  .latest-listings .listing-card__favorite svg { width: 1.5rem; height: 1.5rem; }
   .marketing-cover__copy { padding: .75rem 1rem; }
 }
 @media (max-width: 359px) {
@@ -124,9 +103,6 @@
   .reference-slider__copy { width: 44%; }
   .reference-slider__copy h2 { font-size: .9375rem; }
   .reference-slider__copy p { font-size: .625rem; }
-  .listing-card--wide .listing-card__metadata { font-size: .6875rem; }
-  .listing-card--wide .listing-card__price { font-size: .875rem; }
-  .listing-card--compact .listing-card__body { padding-inline: .25rem; }
 }
 
 @media (prefers-reduced-motion: reduce) {

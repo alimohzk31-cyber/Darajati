@@ -1741,14 +1741,14 @@ export default function App() {
 
               {/* Loading Skeletons */}
               {loadingListings ? (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+                <div className="latest-listings">
                   {Array.from({ length: 6 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="bg-white rounded-2xl p-3 border border-slate-200/70 animate-pulse flex sm:flex-col gap-3"
+                      className="listing-card bg-white border border-slate-200/70 animate-pulse"
                     >
-                      <div className="w-36 h-28 sm:w-full sm:h-44 rounded-xl bg-slate-200 shrink-0" />
-                      <div className="flex-1 space-y-2.5 py-1">
+                      <div className="listing-card__image bg-slate-200" />
+                      <div className="listing-card__body space-y-2.5">
                         <div className="h-4 bg-slate-200 rounded w-3/4" />
                         <div className="h-3 bg-slate-100 rounded w-1/2" />
                         <div className="h-4 bg-slate-200 rounded w-2/3" />
@@ -1819,7 +1819,7 @@ export default function App() {
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+                      <div className="latest-listings">
                         {nearResults.map((item) => (
                           <div key={`near-${item.id}`} className="space-y-1.5">
                             <ListingCard
@@ -1848,7 +1848,7 @@ export default function App() {
                   onSelect={(selected) => openListingDetail(selected.id, true)}
                 /> :
                 /* Listings Grid */
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3.5 sm:gap-5">
+                <div className="latest-listings">
                   {listings.map((item,index) => (
                     <ListingCard
                       eager={index<2}

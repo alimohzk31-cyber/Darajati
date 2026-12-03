@@ -467,7 +467,10 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
     }
     const relUrl = `/uploads/${kind}/${filename}`;
     // Check if file is referenced publicly by an active slider or category
-    const publicSliderOrCat = await db.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM sliders WHERE image_url = ? AND is_active = 1) OR EXISTS (SELECT 1 FROM categories WHERE image_url = ?) OR EXISTS (SELECT 1 FROM media_assets m JOIN listings l ON l.id=m.listing_id WHERE m.filename=? AND m.kind=? AND l.status IN ('approved','sold'))`).get(relUrl,relUrl,filename,kind);
+    // A media record has one owner association, but the same image can be
+    // referenced by more than one listing. Public access follows exact current
+    // published references, independently of that association.
+    const publicSliderOrCat = await db.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM sliders WHERE image_url = ? AND is_active = 1) OR EXISTS (SELECT 1 FROM categories WHERE image_url = ?) OR EXISTS (SELECT 1 FROM listings l WHERE l.status IN ('approved','sold') AND (l.images_json::jsonb @> jsonb_build_array(jsonb_build_object('url',?::text)) OR l.video_url=?))`).get(relUrl,relUrl,relUrl,relUrl);
     let isPubliclyPublished = Boolean(publicSliderOrCat);
     let authorized = isPubliclyPublished;
     if (!authorized) {
@@ -482,23 +485,6 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
             status: string | null;
             owner_token_hash: string | null;
         } | undefined;
-        if (asset?.listing_id && (asset.status === 'approved' || asset.status === 'sold')) {
-            isPubliclyPublished = true;
-            authorized = true;
-        }
-        else if (!asset) {
-            // Legacy file check against approved/sold listings
-            const publicListing = await db
-                .prepare(`SELECT id FROM listings
-           WHERE status IN ('approved', 'sold')
-             AND (images_json LIKE ? OR video_url = ?)
-           LIMIT 1`)
-                .get(`%${relUrl}%`, relUrl);
-            if (publicListing) {
-                isPubliclyPublished = true;
-                authorized = true;
-            }
-        }
         if (!authorized) {
             // Allow ONLY Admin session OR verified owner cookie / owner token
             const adminSession = await getAdminSession(req, res, { touchActivity: false });
