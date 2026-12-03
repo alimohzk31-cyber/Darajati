@@ -55,9 +55,10 @@ export function VoiceSearchButton({value,onTranscript,onFinal,onListeningChange}
   try{recognition.start();}catch{fail('تعذر تشغيل الميكروفون. تحقق من إذن المتصفح أو استخدم الكتابة.');}
  };
  return <>
-  <button type="button" aria-label={phase==='idle'?'البحث بالصوت':'إيقاف الاستماع'} aria-pressed={phase!=='idle'} title={error||undefined} onClick={start} className={`voice-search-button absolute left-0 top-1/2 -translate-y-1/2 w-11 h-11 rounded-xl flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96B11] ${phase==='listening'?'text-[#F96B11]':'text-slate-500 hover:text-[#F96B11]'}`}>
-   {phase==='listening'?<span className="voice-wave flex items-center gap-0.5" aria-hidden="true">{[0,1,2,3,4].map(i=><i key={i} style={{animationDelay:`${i*.1}s`}}/>)}</span>:<Mic className="w-4 h-4"/>}
+  <button type="button" aria-label={phase==='idle'?'البحث بالصوت':'إيقاف الاستماع'} aria-pressed={phase!=='idle'} title={error||undefined} onClick={start} className="voice-search-button absolute left-0 top-1/2 -translate-y-1/2 z-10 w-11 h-11 rounded-xl flex items-center justify-center text-[#F96B11] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F96B11]">
+   <Mic className="w-4 h-4 shrink-0"/>
+   {phase==='listening'&&<span className="voice-wave absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-px pointer-events-none" aria-hidden="true">{[0,1,2].map(i=><i key={i} style={{animationDelay:`${i*.1}s`}}/>)}</span>}
   </button>
-  <span className="sr-only" role="status" aria-live="polite">{error}</span>
+  <span className={error?'voice-search-notice absolute left-0 top-full mt-1 z-60 max-w-full rounded-lg border border-slate-200 bg-white text-[#0D2545] px-2 py-1 text-xs shadow-sm':'sr-only'} role="status" aria-live="polite">{error}</span>
  </>;
 }

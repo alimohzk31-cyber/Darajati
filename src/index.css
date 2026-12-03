@@ -250,5 +250,6 @@ html[data-theme="dark"] [class~="text-sky-800"]{color:#adddff}
 form button[type="submit"][class~="bg-[#F96B11]"]{color:#0D2545}
 /* Voice feedback is confined to the existing search bar. */
 .voice-wave i { display:block; width:3px; height:14px; border-radius:2px; background:currentColor; animation:voice-wave .8s ease-in-out infinite alternate; }
+.voice-search-button .voice-wave i {width:2px;height:8px}
 @keyframes voice-wave { from {transform:scaleY(.35)} to {transform:scaleY(1)} }
 @media (prefers-reduced-motion: reduce) { .voice-wave i {animation:none} }
