@@ -1,12 +1,12 @@
 // Curated, versioned vocabulary. Regional nicknames below remain literal names:
 // no unverified nickname is assigned a brand, engine size or vehicle category.
-export const SEARCH_DICTIONARY_VERSION = 1;
+export const SEARCH_DICTIONARY_VERSION = 2;
 export type DictionaryEntry = {key:string; aliases:string[]; kind:'vehicle'|'category'|'brand'|'term'|'literal'; slugs?:string[]; priority?:number};
 export const SEARCH_DICTIONARY: DictionaryEntry[] = [
  {key:'vehicle',kind:'vehicle',aliases:['دراجة','دراجه','دراجات','موتر','ماتور','موتور','موتوسيكل','bike','bikes']},
  {key:'motorcycles',kind:'category',slugs:['motorcycles'],aliases:['دراجة نارية','دراجة ناريه','دراجات نارية','motorcycle','motorcycles','motorbike']},
  {key:'electric-scooter',kind:'category',slugs:['ebikes','scooters'],priority:7,aliases:['سكوتر كهربائي','سكوتر كهربائية','سكوتر كهرباء','سكوتر شحن','سكوترات شحن','electric scooter','e scooter']},
- {key:'ebikes',kind:'category',slugs:['ebikes'],priority:7,aliases:['دراجة كهرباء','دراجة كهربائية','دراجة كهربائي','دراجة شحن','بايسكل شحن','بايسكل كهربائي','دراجات كهربائية','electric bike','electric bicycle','ebike','e bike','كهربائية','كهربائي','كهرباء']},
+ {key:'ebikes',kind:'category',slugs:['ebikes'],priority:7,aliases:['دراجة هوائية كهربائية','دراجة هوائية شحن','دراجة كهرباء','دراجة كهربائية','دراجة كهربائي','دراجة شحن','بايسكل شحن','بايسكل كهربائي','دراجات كهربائية','electric bike','electric bicycle','ebike','e bike','كهربائية','كهربائي','كهرباء']},
  {key:'bicycles',kind:'category',slugs:['bicycles'],aliases:['دراجة هوائية','دراجه هوائيه','دراجات هوائية','بايسكل','بايسكل هوائي','باسكل','بسكليت','bicycle','bicycles','bycicle','pedal bike']},
  {key:'scooters',kind:'category',slugs:['scooters'],aliases:['سكوتر','سكوتَر','سكوترات','scooter','scooters','scootor']},
  {key:'parts',kind:'category',slugs:['spare-parts'],priority:8,aliases:['قطع غيار','قطع','سبير','سبيرات','spare parts','spare part','parts']},
@@ -17,7 +17,7 @@ export const SEARCH_DICTIONARY: DictionaryEntry[] = [
  {key:'Suzuki',kind:'brand',aliases:['سوزوكي','سزوكي','suzuki']},
  {key:'Kawasaki',kind:'brand',aliases:['كاوازاكي','كاواساكي','كواساكي','كوازاكي','kawasaki']},
  {key:'TVS',kind:'brand',aliases:['tvs','تي في اس','تي ڤي اس','تيفياس']},
- {key:'Dayun',kind:'brand',aliases:['دايون','ديون','dayun']},
+ {key:'Dayun',kind:'brand',aliases:['دايون','دايوان','ديون','dayun']},
  {key:'Bajaj',kind:'brand',aliases:['باجاج','بجاج','bajaj']},
  {key:'Benelli',kind:'brand',aliases:['بينلي','بنلي','benelli']},
  {key:'خوذة',kind:'term',slugs:['accessories'],priority:8,aliases:['خوذة','خوذه','كاسك','كاسكة','helmet','helmets']},
@@ -31,12 +31,11 @@ export const SEARCH_DICTIONARY: DictionaryEntry[] = [
  {key:'وكالة',kind:'term',aliases:['وكالة','وكاله','أصلي وكالة','agency original']},
  {key:'نظيفة',kind:'term',aliases:['نظيفة','نظيفه','نظيف','clean']},
  {key:'كلك',kind:'literal',aliases:['كلك']},
- {key:'دايوان',kind:'literal',aliases:['دايوان']},
  {key:'زرنقي',kind:'literal',aliases:['زرنقي']},
  {key:'بطيح',kind:'literal',aliases:['بطيح']},
  {key:'بزون',kind:'literal',aliases:['بزون','بزّون']},
  {key:'عظم',kind:'literal',aliases:['عظم']},
- {key:'4 كير',kind:'literal',aliases:['4 كير','اربعة كير','أربع كير','اربعه كير','اربع كير']},
+ {key:'4 كير',kind:'literal',aliases:['4 كير','4 قير','4 غيار','أربعة قير','اربعه قير','أربعة كير','اربعة كير','أربع كير','اربعه كير','اربع كير']},
 ];
 export const GOVERNORATES = [
  ['بغداد',['بغداد','بغدادي','العاصمة','baghdad']],['البصرة',['البصرة','بصرة','basra','basrah']],

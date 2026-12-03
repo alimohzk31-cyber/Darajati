@@ -1,3 +1,4 @@
+import {SearchResults} from './components/SearchResults';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -7,7 +8,6 @@ import { appPath, appRoute } from './utils/paths';
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  AlertTriangle,
   ArrowRight,
   ChevronDown,
   Layers,
@@ -23,15 +23,11 @@ import {
 import {
   Category,
   formatPriceIQD,
-  formatPriceThousands,
   IRAQI_GOVERNORATES,
   Listing,
   NearListingResult,
-  SearchSuggestionResponse,
   SliderItem,
   SmartSearchChip,
-  SmartSearchClarification,
-  SmartSearchConflict,
 } from './types';
 import {
   checkServerReachable,
@@ -40,7 +36,6 @@ import {
   fetchAdminListingById,
   fetchCategories,
   fetchListingById,
-  fetchSearchSuggestions,
   fetchSliders,
   fetchSmartSearch,
   getFavorites,
@@ -128,8 +123,9 @@ export default function App() {
   );
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const searchActive=Boolean(debouncedSearch.trim());
   const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);setSuggestionsOpen(false);},[]);
+  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);},[]);
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -145,11 +141,6 @@ export default function App() {
   // Smart search feedback & live suggestions
   const [nearResults, setNearResults] = useState<NearListingResult[]>([]);
   const [smartChips, setSmartChips] = useState<SmartSearchChip[]>([]);
-  const [smartConflicts, setSmartConflicts] = useState<SmartSearchConflict[]>([]);
-  const [smartClarifications, setSmartClarifications] = useState<SmartSearchClarification[]>([]);
-  const [suggestions, setSuggestions] = useState<SearchSuggestionResponse | null>(null);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
-  const searchBoxRef = useRef<HTMLDivElement>(null);
 
   // Favorites & Add Modal
   const [favorites, setFavorites] = useState<number[]>(() => getFavorites());
@@ -312,41 +303,6 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [searchInput,voiceListening]);
 
-  // Live autocomplete suggestions while typing
-  useEffect(() => {
-    const trimmed = searchInput.trim();
-    if (!trimmed || voiceListening || !suggestionsOpen) {
-      setSuggestions(null);
-      return;
-    }
-    const controller=new AbortController();
-    const timer = window.setTimeout(async () => {
-      try {
-        const res = await fetchSearchSuggestions(trimmed,controller.signal);
-        if(!controller.signal.aborted)setSuggestions(res);
-      } catch {
-        if(!controller.signal.aborted)setSuggestions(null);
-      }
-    }, 240);
-    return () => {window.clearTimeout(timer);controller.abort();};
-  }, [searchInput,voiceListening,suggestionsOpen]);
-
-  // Close suggestions popover when clicking outside
-  useEffect(() => {
-    if (!suggestionsOpen) return;
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
-        setSuggestionsOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-    };
-  }, [suggestionsOpen]);
-
   // Persist user preferences
   const handleGovernorateChange = (gov: string) => {
     setGovernorate(gov);
@@ -414,8 +370,6 @@ export default function App() {
       setListings(res.items);
       setNearResults(res.nearResults || []);
       setSmartChips(res.chips || []);
-      setSmartConflicts(res.conflicts || []);
-      setSmartClarifications(res.clarifications || []);
     } catch (err: any) {
       if(controller.signal.aborted)return;
       if(version===listingsRequestVersion.current)setListingsError(err?.message || 'تعذر الاتصال بالخادم لتحميل الدراجات.');
@@ -577,7 +531,7 @@ export default function App() {
     setIgnoredChips([]);
     setSortBy('newest');
     handleHideDemoToggle(false);
-    setSuggestionsOpen(false);
+
   };
 
   const hasActiveFilters =
@@ -853,6 +807,15 @@ export default function App() {
     );
   }
 
+  const homeHero=(sliders.length > 0 && <div className="home-hero-shell">
+            <HeroSlider slides={sliders} onSlideClick={(slide) => {
+              if (slide.link_category_id) {
+                const cat = categories.find(category => category.id === slide.link_category_id);
+                if (cat) openCategoryDetail(cat);
+              }
+            }} />
+          </div>);
+
   const activeNavTab: PrimaryTab =
     (route.type === 'tab' && route.tab === 'categories') ||
     route.type === 'category_detail'
@@ -923,21 +886,18 @@ export default function App() {
 
             </div>
             {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
-            <div ref={searchBoxRef} className="relative z-30">
+            <div className="relative z-30">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchInput}
-                onFocus={() => setSuggestionsOpen(true)}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
-                  setSuggestionsOpen(true);
+
                 }}
                 onKeyDown={(e) => {
                   if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
-                  if (e.key === 'Escape' || e.key === 'Enter') {
-                    setSuggestionsOpen(false);
-                  }
+
                 }}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
                 aria-label="ابحث عن دراجة"
@@ -949,8 +909,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setSearchInput('');
-                    setSuggestions(null);
-                    setSuggestionsOpen(false);
+
+
                   }}
                   aria-label="مسح البحث"
                   className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-11 top-1/2 -translate-y-1/2 cursor-pointer"
@@ -960,151 +920,10 @@ export default function App() {
               )}
 
               {/* Live Suggestions Dropdown */}
-              {suggestionsOpen &&
-                searchInput.trim().length > 0 &&
-                suggestions &&
-                (suggestions.categories.length > 0 ||
-                  suggestions.brands.length > 0 ||
-                  suggestions.listings.length > 0 ||
-                  suggestions.clarifications.length > 0) && (
-                  <div className="absolute top-full inset-x-0 mt-1.5 bg-white text-[#0D2545] rounded-2xl shadow-xl border border-slate-200 overflow-hidden max-h-[65vh] overflow-y-auto z-50">
-                    {suggestions.clarifications.length > 0 && (
-                      <div className="p-3 bg-amber-50/70 border-b border-amber-100 space-y-1.5">
-                        {suggestions.clarifications.map((cl) => (
-                          <div key={cl.term} className="space-y-1">
-                            <p className="text-[11px] font-bold text-amber-900">
-                              {cl.message}
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {cl.options.map((opt) => (
-                                <button
-                                  key={opt.label}
-                                  type="button"
-                                  onClick={() => {
-                                    if (opt.categoryId) {
-                                      setFilterCategoryId(opt.categoryId);
-                                    }
-                                    if (opt.brand) {
-                                      setFilterBrand(opt.brand);
-                                    }
-                                    if (opt.applyQuery && !opt.categoryId && !opt.brand) {
-                                      setSearchInput(opt.applyQuery);
-                                    }
-                                    setSuggestionsOpen(false);
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-xs font-bold text-[#0D2545] hover:bg-amber-100 cursor-pointer"
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
 
-                    {suggestions.categories.length > 0 && (
-                      <div className="p-2.5 border-b border-slate-100">
-                        <p className="px-2 pb-1 text-[11px] font-bold text-slate-400">
-                          الأقسام المطابقة
-                        </p>
-                        <div className="flex flex-wrap gap-1.5 px-1">
-                          {suggestions.categories.map((cat) => (
-                            <button
-                              key={cat.id}
-                              type="button"
-                              onClick={() => {
-                                setFilterCategoryId(cat.id);
-                                setSearchInput('');
-                                setSuggestionsOpen(false);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-[#0D2545] hover:text-white text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Layers className="w-3.5 h-3.5 text-[#F96B11]" />
-                              <span>{cat.name_ar}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {suggestions.brands.length > 0 && (
-                      <div className="p-2.5 border-b border-slate-100">
-                        <p className="px-2 pb-1 text-[11px] font-bold text-slate-400">
-                          الماركات
-                        </p>
-                        <div className="flex flex-wrap gap-1.5 px-1">
-                          {suggestions.brands.map((brand) => (
-                            <button
-                              key={brand}
-                              type="button"
-                              onClick={() => {
-                                setFilterBrand(brand);
-                                setSearchInput('');
-                                setSuggestionsOpen(false);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-[#F96B11] hover:text-white text-[#0D2545] text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Tag className="w-3.5 h-3.5 text-[#F96B11]" />
-                              <span>{brand}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {suggestions.listings.length > 0 && (
-                      <div className="p-2">
-                        <p className="px-2.5 py-1 text-[11px] font-bold text-slate-400">
-                          منشورات متاحة الآن
-                        </p>
-                        {suggestions.listings.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setSuggestionsOpen(false);
-            openListingDetail(item.id, true, true);
-                            }}
-                            className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-3 text-right cursor-pointer"
-                          >
-                            <div className="w-11 h-11 rounded-lg bg-slate-100 overflow-hidden shrink-0">
-                              {item.image_url && (
-                                <img
-                                  src={item.image_url}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs sm:text-sm font-bold text-[#0D2545] truncate">
-                                {item.title}
-                              </p>
-                              <p className="text-[11px] text-slate-500 truncate">
-                                {item.category_name} · {item.governorate}
-                                {item.engine_cc ? ` · ${item.engine_cc} سي سي` : ''}
-                              </p>
-                            </div>
-                            <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
             </div>
           </div>
-          {sliders.length > 0 && <div className="home-hero-shell">
-            <HeroSlider slides={sliders} onSlideClick={(slide) => {
-              if (slide.link_category_id) {
-                const cat = categories.find(category => category.id === slide.link_category_id);
-                if (cat) openCategoryDetail(cat);
-              }
-            }} />
-          </div>}
+          {!searchActive && homeHero}
         </header>
       )}
 
@@ -1151,21 +970,18 @@ export default function App() {
               </div>
             </div>
 
-            <div ref={searchBoxRef} className="relative z-30">
+            <div className="relative z-30">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
                 value={searchInput}
-                onFocus={() => setSuggestionsOpen(true)}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
-                  setSuggestionsOpen(true);
+
                 }}
                 onKeyDown={(e) => {
                   if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
-                  if (e.key === 'Escape' || e.key === 'Enter') {
-                    setSuggestionsOpen(false);
-                  }
+
                 }}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
                 className="w-full h-11 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
@@ -1176,8 +992,8 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setSearchInput('');
-                    setSuggestions(null);
-                    setSuggestionsOpen(false);
+
+
                   }}
                   aria-label="مسح البحث"
                   className="w-8 h-8 rounded-full hover:bg-slate-100 text-slate-400 flex items-center justify-center absolute left-11 top-1/2 -translate-y-1/2 cursor-pointer"
@@ -1186,116 +1002,7 @@ export default function App() {
                 </button>
               )}
 
-              {suggestionsOpen &&
-                searchInput.trim().length > 0 &&
-                suggestions &&
-                (suggestions.categories.length > 0 ||
-                  suggestions.brands.length > 0 ||
-                  suggestions.listings.length > 0 ||
-                  suggestions.clarifications.length > 0) && (
-                  <div className="absolute top-full inset-x-0 mt-1.5 bg-white text-[#0D2545] rounded-2xl shadow-xl border border-slate-200 overflow-hidden max-h-[65vh] overflow-y-auto z-50">
-                    {suggestions.clarifications.length > 0 && (
-                      <div className="p-3 bg-amber-50/70 border-b border-amber-100 space-y-1.5">
-                        {suggestions.clarifications.map((cl) => (
-                          <div key={cl.term} className="space-y-1">
-                            <p className="text-[11px] font-bold text-amber-900">
-                              {cl.message}
-                            </p>
-                            <div className="flex flex-wrap gap-1.5">
-                              {cl.options.map((opt) => (
-                                <button
-                                  key={opt.label}
-                                  type="button"
-                                  onClick={() => {
-                                    if (opt.categoryId) {
-                                      const cat = categories.find(
-                                        (c) => c.id === opt.categoryId
-                                      );
-                                      if (cat) openCategoryDetail(cat);
-                                    }
-                                    if (opt.brand) {
-                                      setFilterBrand(opt.brand);
-                                    }
-                                    setSuggestionsOpen(false);
-                                  }}
-                                  className="px-2.5 py-1 rounded-lg bg-white border border-amber-300 text-xs font-bold text-[#0D2545] hover:bg-amber-100 cursor-pointer"
-                                >
-                                  {opt.label}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
 
-                    {suggestions.brands.length > 0 && (
-                      <div className="p-2.5 border-b border-slate-100">
-                        <p className="px-2 pb-1 text-[11px] font-bold text-slate-400">
-                          الماركات
-                        </p>
-                        <div className="flex flex-wrap gap-1.5 px-1">
-                          {suggestions.brands.map((brand) => (
-                            <button
-                              key={brand}
-                              type="button"
-                              onClick={() => {
-                                setFilterBrand(brand);
-                                setSearchInput('');
-                                setSuggestionsOpen(false);
-                              }}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-orange-50 hover:bg-[#F96B11] hover:text-white text-[#0D2545] text-xs font-bold transition-colors cursor-pointer"
-                            >
-                              <Tag className="w-3.5 h-3.5 text-[#F96B11]" />
-                              <span>{brand}</span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {suggestions.listings.length > 0 && (
-                      <div className="p-2">
-                        <p className="px-2.5 py-1 text-[11px] font-bold text-slate-400">
-                          منشورات متاحة الآن
-                        </p>
-                        {suggestions.listings.map((item) => (
-                          <button
-                            key={item.id}
-                            type="button"
-                            onClick={() => {
-                              setSuggestionsOpen(false);
-                              openListingDetail(item.id, true);
-                            }}
-                            className="w-full px-2.5 py-2 rounded-xl hover:bg-slate-50 flex items-center gap-3 text-right cursor-pointer"
-                          >
-                            <div className="w-11 h-11 rounded-lg bg-slate-100 overflow-hidden shrink-0">
-                              {item.image_url && (
-                                <img
-                                  src={item.image_url}
-                                  alt=""
-                                  className="w-full h-full object-cover"
-                                />
-                              )}
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <p className="text-xs sm:text-sm font-bold text-[#0D2545] truncate">
-                                {item.title}
-                              </p>
-                              <p className="text-[11px] text-slate-500 truncate">
-                                {item.category_name} · {item.governorate}
-                                {item.engine_cc ? ` · ${item.engine_cc} سي سي` : ''}
-                              </p>
-                            </div>
-                            <span className="text-xs font-extrabold text-[#F96B11] tabular-nums shrink-0">
-                              {item.price_iqd===0?'حسب الاتفاق':formatPriceThousands(item.price_iqd)+' ألف دينار'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
             </div>
           </div>
         </header>
@@ -1358,7 +1065,7 @@ export default function App() {
             {route.type==='category_detail'&&route.category.slug==='maintenance'&&<label className="block text-sm font-bold text-[#0D2545]">نوع خدمة الصيانة<select aria-label="تصفية نوع خدمة الصيانة" className="mt-2 w-full h-11 px-3 rounded-xl bg-white border border-slate-200" value={MAINTENANCE_SERVICES.includes(searchInput as typeof MAINTENANCE_SERVICES[number])?searchInput:''} onChange={e=>setSearchInput(e.target.value)}><option value="">جميع خدمات الصيانة</option>{MAINTENANCE_SERVICES.map(type=><option key={type}>{type}</option>)}</select></label>}
             {/* Section Title + Filter/Sort Toolbar */}
             <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3">
+              {!searchActive && <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2 min-w-0">
                   <span aria-hidden="true" className="w-1 h-5 rounded-full bg-[#F96B11] shrink-0" />
                   <h2 className="text-lg sm:text-xl font-extrabold text-[#0D2545]">
@@ -1367,10 +1074,10 @@ export default function App() {
                   {!loadingListings && <span className="text-xs text-slate-500 font-semibold tabular-nums">({listings.length})</span>}
                 </div>
                 <PWAInstallButton />
-              </div>
+              </div>}
 
               {/* Active Understood Chips & Page Filters (Removable) */}
-              {(smartChips.length > 0 ||
+              {!searchActive && (smartChips.length > 0 ||
                 browseGovernorate !== 'جميع المحافظات' ||
                 (route.type === 'tab' && filterCategoryId !== null) ||
                 Boolean(filterCondition) ||
@@ -1465,134 +1172,6 @@ export default function App() {
                       <X className="w-3.5 h-3.5 text-slate-500" />
                     </button>
                   )}
-                </div>
-              )}
-
-              {/* Disambiguation Suggestions for Ambiguous Words */}
-              {smartClarifications.length > 0 && (
-                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3.5 space-y-2">
-                  {smartClarifications.map((cl) => (
-                    <div key={cl.term} className="space-y-1.5">
-                      <p className="text-xs font-bold text-amber-900">
-                        {cl.message}
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {cl.options.map((opt) => (
-                          <button
-                            key={opt.label}
-                            type="button"
-                            onClick={() => {
-                              if (opt.categoryId) {
-                                if (route.type === 'category_detail') {
-                                  const cat = categories.find(
-                                    (c) => c.id === opt.categoryId
-                                  );
-                                  if (cat) openCategoryDetail(cat);
-                                } else {
-                                  setFilterCategoryId(opt.categoryId);
-                                }
-                              }
-                              if (opt.brand) {
-                                setFilterBrand(opt.brand);
-                              }
-                            }}
-                            className="h-8 px-3 rounded-xl bg-white hover:bg-amber-100 border border-amber-300 text-xs font-bold text-[#0D2545] cursor-pointer"
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {/* Filter Conflict Alert (Page Filter vs Search Query) */}
-              {smartConflicts.length > 0 && (
-                <div
-                  role="alert"
-                  className="bg-red-50 border border-red-200 rounded-2xl p-3.5 space-y-2"
-                >
-                  {smartConflicts.map((c, i) => (
-                    <div
-                      key={`${c.type}-${i}`}
-                      className="flex flex-wrap items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-red-800">
-                        <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
-                        <span>{c.message}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {c.type === 'governorate' && (
-                          <>
-                            <button
-                              type="button"
-                              onClick={() => handleGovernorateChange(c.queryValue)}
-                              className="h-8 px-3 rounded-lg bg-[#0D2545] text-white text-xs font-bold cursor-pointer"
-                            >
-                              اعتماد {c.queryValue}
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setIgnoredChips((p) =>
-                                  p.includes('governorate') ? p : [...p, 'governorate']
-                                )
-                              }
-                              className="h-8 px-3 rounded-lg bg-white border border-red-200 text-red-700 text-xs font-bold cursor-pointer"
-                            >
-                              الإبقاء على {c.pageValue}
-                            </button>
-                          </>
-                        )}
-                        {c.type === 'category' && (
-                          <>
-                            {c.suggestedCategoryId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (route.type === 'category_detail') {
-                                    const targetCat = categories.find(
-                                      (cat) => cat.id === c.suggestedCategoryId
-                                    );
-                                    if (targetCat) openCategoryDetail(targetCat);
-                                  } else {
-                                    setFilterCategoryId(c.suggestedCategoryId || null);
-                                  }
-                                }}
-                                className="h-8 px-3 rounded-lg bg-[#0D2545] text-white text-xs font-bold cursor-pointer"
-                              >
-                                التحويل إلى {c.queryValue}
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setIgnoredChips((p) =>
-                                  p.includes('category') ? p : [...p, 'category']
-                                )
-                              }
-                              className="h-8 px-3 rounded-lg bg-white border border-red-200 text-red-700 text-xs font-bold cursor-pointer"
-                            >
-                              إلغاء قسم البحث
-                            </button>
-                          </>
-                        )}
-                        {c.type === 'price' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMinPrice('');
-                              setMaxPrice('');
-                            }}
-                            className="h-8 px-3 rounded-lg bg-[#0D2545] text-white text-xs font-bold cursor-pointer"
-                          >
-                            إزالة سعر الفلتر
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))}
                 </div>
               )}
 
@@ -1767,70 +1346,8 @@ export default function App() {
                     <span>إعادة المحاولة</span>
                   </button>
                 </div>
-              ) : listings.length === 0 ? (
-                /* Empty Results State */
-                <div className="space-y-5">
-                  <div className="bg-white rounded-2xl p-8 sm:p-10 text-center border border-slate-200 space-y-3">
-                    <Search className="w-10 h-10 text-slate-300 mx-auto" />
-                    <h3 className="text-base font-extrabold text-[#0D2545]">
-                      ما لقينا نتيجة مطابقة، جرّب تغيير الكلمات أو الفلاتر
-                    </h3>
-                    <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-                      {hasActiveFilters && (
-                        <button
-                          type="button"
-                          onClick={resetAllFilters}
-                          className="h-10 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-[#0D2545] text-xs font-bold cursor-pointer"
-                        >
-                          مسح جميع الفلاتر
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={handleRequestOpenAdd}
-                        className="h-10 px-4 rounded-xl bg-[#F96B11] text-white text-xs font-bold cursor-pointer"
-                      >
-                        إضافة دراجة الآن
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Transparent Near Results Section ("نتائج قريبة") */}
-                  {nearResults.length > 0 && (
-                    <div className="space-y-3">
-                      <div className="flex items-center gap-2">
-                        <span
-                          aria-hidden="true"
-                          className="w-1 h-5 rounded-full bg-amber-500 inline-block"
-                        />
-                        <h3 className="text-base sm:text-lg font-extrabold text-[#0D2545]">
-                          نتائج قريبة
-                        </h3>
-                        <span className="text-xs text-slate-500">
-                          (تختلف في بعض الشروط الموضحة أدناه)
-                        </span>
-                      </div>
-
-                      <div className="latest-listings">
-                        {nearResults.map((item) => (
-                          <div key={`near-${item.id}`} className="space-y-1.5">
-                            <ListingCard
-                              listing={item}
-                              isFavorite={favorites.includes(item.id)}
-                              onToggleFavorite={handleToggleFavorite}
-                              onSelect={(selected) =>
-                                openListingDetail(selected.id, true)
-                              }
-                            />
-                            <p className="px-2 py-1 rounded-lg bg-amber-50 border border-amber-200/80 text-[11px] font-bold text-amber-900">
-                              الاختلاف: {item.differenceNote}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
+              ) : searchActive || listings.length === 0 ? (
+                <SearchResults items={listings} nearResults={nearResults} favorites={favorites} onToggleFavorite={handleToggleFavorite} onSelect={selected=>openListingDetail(selected.id,true)}/>
               ) : (
                 route.type === 'tab' && route.tab === 'home' ? <LatestListings
                   listings={listings}
@@ -1857,6 +1374,7 @@ export default function App() {
           </>
         )}
 
+        {searchActive && route.type==='tab' && route.tab==='home' && homeHero}
         {/* Quiet Footer */}
         <footer className="space-y-2">
           <div className="marketing-cover">

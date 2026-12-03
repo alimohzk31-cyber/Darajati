@@ -40,4 +40,7 @@ add('أريد دراجة كلك',{categoryIds:[],brand:null},[1019]);add('اري
 add('مليون ونصف',{maxPrice:1500000,modelYear:null});add('مليون وخمسمية ألف',{maxPrice:1500000});add('budget one million and a half',{maxPrice:1500000});add('دراجة موديل الفينوعشرين',{modelYear:2020,maxPrice:null});
 add('أريد سكوتر شحن',{categoryIds:[2,3],electricScooterIntent:true},[1008]);add('electric scooter',{categoryIds:[2,3],electricScooterIntent:true},[1008]);
 
-add('أريد دايوان',{brand:null,categoryIds:[]},[1006]);
+add('أريد دايوان',{brand:'Dayun',categoryIds:[]},[1006]);
+for(const term of ['أربعة قير','أربعة كير','4 كير','4 غيار','اربعه قير','٤ قير'])for(const prefix of ['','أريد ','محتاج ','أدور على '])add(prefix+term,{brand:null,categoryIds:[]},[1006]);
+for(const term of ['دايون','دايوان'])for(const prefix of ['','أريد ','محتاج ','أدور على '])add(prefix+term,{brand:'Dayun'},[1006]);
+for(const term of ['دراجة شحن','دراجة كهربائية','بايسكل شحن','دراجة هوائية كهربائية'])add('أريد '+term,{categoryIds:[3]},[1009]);
