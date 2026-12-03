@@ -30,7 +30,7 @@ const mediaQueue=latestTask<string[]>(async(urls,isCurrent)=>{
   if(!navigator.onLine||!('caches'in window))return;
   const cache=await caches.open(MEDIA_CACHE);
   for(const value of [...new Set(urls)].slice(0,MAX_IMAGES)){
-   while(isCurrent()&&navigator.onLine&&(document.hidden||document.querySelector('form,.admin-workspace,.voice-search-button[aria-pressed="true"]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete))){
+   while(isCurrent()&&navigator.onLine&&(document.hidden||document.querySelector('form,[data-entry-active],.admin-workspace,.voice-search-button[aria-pressed="true"]')||['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete))){
     if(document.hidden)await new Promise<void>(resolve=>{const resume=()=>{document.removeEventListener('visibilitychange',resume);window.removeEventListener('offline',resume);resolve();};document.addEventListener('visibilitychange',resume,{once:true});window.addEventListener('offline',resume,{once:true});});
     else await new Promise(resolve=>setTimeout(resolve,1000));
    }

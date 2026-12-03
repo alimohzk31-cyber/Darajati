@@ -1,4 +1,5 @@
 import type {ServiceDetails} from '../../shared/maintenance';
+import {isReservedSearchText} from '../../shared/privateSearchEntry';
 import {fetchJsonResponse} from './jsonTransport';
 import {reconcilePublicIds} from './offlineStore';
 import {
@@ -448,6 +449,7 @@ export async function fetchSmartSearch(
   query: ListingsQuery,
   signal?: AbortSignal
 ): Promise<SmartSearchResponse> {
+  if(isReservedSearchText(query.q||''))return runOfflineSmartSearch(query);
   const cacheVersion=++searchCacheVersion;
   const params = new URLSearchParams();
   const dictionaryVersion=loadPublicOfflineCache()?.publicDictionaryVersion;
@@ -510,6 +512,7 @@ export async function fetchSearchSuggestions(
   q: string,
   signal?: AbortSignal
 ): Promise<SearchSuggestionResponse> {
+  if(isReservedSearchText(q))return {categories:[],brands:[],listings:[],clarifications:[]};
   try {
     return await requestJson<SearchSuggestionResponse>(
       apiUrl(`/api/search/suggestions?q=${encodeURIComponent(q)}`), {signal}

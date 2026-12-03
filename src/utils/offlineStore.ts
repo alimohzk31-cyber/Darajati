@@ -129,7 +129,7 @@ function writePublicOfflineCache(cache:PublicOfflineCache):void {
  if(navigator.onLine){clearTimeout(imageWarmupTimer);if(imageWarmupResume){document.removeEventListener('visibilitychange',imageWarmupResume);imageWarmupResume=undefined;}const warm=()=>{
   // Offline preparation must not compete with the visible page or an editor.
   if(document.hidden){imageWarmupResume=()=>{imageWarmupResume=undefined;warm();};document.addEventListener('visibilitychange',imageWarmupResume,{once:true});return;}
-  if(document.querySelector('form,.admin-workspace,.voice-search-button[aria-pressed="true"]')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete)){
+  if(document.querySelector('form,[data-entry-active],.admin-workspace,.voice-search-button[aria-pressed="true"]')||[...document.querySelectorAll<HTMLImageElement>('img[fetchpriority="high"]')].some(image=>!image.complete)){
    imageWarmupTimer=setTimeout(warm,1000);return;
   }
   void cachePublicImages([...clean.listings.map(i=>thumbnailUrl((i.images.find(img=>img.isCover)||i.images[0])?.url||'',480)).filter(Boolean),...clean.sliders.map(s=>thumbnailUrl(s.image_url,960)),...clean.categories.map(c=>thumbnailUrl(c.image_url,480)),...clean.listings.flatMap(i=>i.images.map(img=>thumbnailUrl(img.url,960)))]);

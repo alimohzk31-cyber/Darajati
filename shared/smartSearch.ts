@@ -1,4 +1,5 @@
 import {SEARCH_DICTIONARY,GOVERNORATES} from './searchDictionary';
+import {isReservedSearchText} from './privateSearchEntry';
 import type {SmartSearchChip,SmartSearchConflict,SmartSearchClarification} from '../src/types';
 export type SearchCategory={id:number;slug:string;name_ar:string;is_parts_or_accessories:boolean|number};
 export type SearchSynonym={term:string;normalized_term?:string;target_type:string;canonical_value:string;category_id:number|null;is_active:number|boolean;disambiguation_options_json?:string;category_name?:string|null};
@@ -113,6 +114,8 @@ function matchTerm(rule:TermRule,index:Indexed){
  return {score:0,fuzzy:false};
 }
 export function searchLocalListings(input:SearchInput,rows:any[],categories:SearchCategory[],synonyms:SearchSynonym[]=[]){
+ if(isReservedSearchText(input.q||''))return searchLocalListings({...input,q:''},[],[],[]);
+ synonyms=synonyms.filter(s=>!isReservedSearchText(s.term||'')&&!isReservedSearchText(s.canonical_value||''));
  const query=String(input.q||'').trim();const intent=parseLocalQuery(query,categories,synonyms,input.ignoredChips);const chips:SmartSearchChip[]=[],conflicts:SmartSearchConflict[]=[];
  const terms:TermRule[]=intent.keywords.map(token=>({token,literal:protectedNames.has(token),aliases:[...(entryByAlias.get(token)?.aliases||[]),...synonyms.filter(s=>s.is_active&&s.target_type==='keyword'&&normalizeSearchText(s.canonical_value)===token).map(s=>normalizeSearchText(s.term))],fuzzy:new Map()}));
  const pageGov=input.governorate&&input.governorate!=='جميع المحافظات'?input.governorate:null;const gov=intent.governorate||pageGov,cat=input.categoryId?Number(input.categoryId):null;const condition=intent.condition||input.conditionFilter;const brand=intent.brand||input.brandFilter;

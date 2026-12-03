@@ -1,3 +1,4 @@
+import {openSearchEntry} from './admin-entry-test-helpers.mjs';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import sharp from 'sharp';
@@ -31,11 +32,11 @@ try {
   assert.equal(await brand.locator('img').evaluate(i=>i.complete&&i.naturalWidth>0),true);
   const input=page.locator('input[type=password]');assert.equal(await input.count(),0);
   await brand.click();await brand.click();assert.equal(await input.count(),0);
-  await brand.click();await input.waitFor();
-  assert.equal(await input.getAttribute('inputmode'),'text');
+  await brand.click();assert.equal(await input.count(),0);
+  const entry=await openSearchEntry(page);assert.equal(await entry.getAttribute('inputmode'),'text');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No mobile overflow');
   await page.screenshot({path:`.test-production/transparent-brand-${width}.png`});
-  pass(`At ${width}px: transparent logo renders, triple tap opens admin, layout fits`);
+  pass(`At ${width}px: logo never opens administration, compact search entry fits without overflow`);
   await context.close();
  }
  assert.deepEqual(report.errors,[]);report.success=true;

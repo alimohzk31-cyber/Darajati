@@ -1,4 +1,5 @@
 import {SearchResults} from './components/SearchResults';
+import {entryCode,entryName,normalizeEntryText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -147,13 +148,14 @@ export default function App() {
   const [favorites, setFavorites] = useState<number[]>(() => getFavorites());
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  // Triple-tap Admin PIN gate state
+  // A navigation cue never substitutes for server-side authentication.
   const [adminPinOpen, setAdminPinOpen] = useState(false);
   const [adminPinValue, setAdminPinValue] = useState('');
   const [adminPinError, setAdminPinError] = useState<string | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
-  const brandClicksRef = useRef<number[]>([]);
-  const brandResetTimerRef = useRef<number | null>(null);
+  const [entryPhase,setEntryPhase]=useState<'name'|'identity'>('name');
+  const entryAttempt=useRef(0);
+  const entryBusy=useRef(false);
   const pinVerifyTimerRef = useRef<number | null>(null);
   const adminGateRef = useRef<HTMLDivElement>(null);
   const pinInputRef = useRef<HTMLInputElement>(null);
@@ -270,11 +272,8 @@ export default function App() {
   useEffect(() => {
     if (!isOnline) {
       purgeAdminAndSensitiveOfflineCaches();
-      brandClicksRef.current = [];
-      if (brandResetTimerRef.current) {
-        window.clearTimeout(brandResetTimerRef.current);
-        brandResetTimerRef.current = null;
-      }
+      entryAttempt.current++;
+      entryBusy.current=false;setVerifyingPin(false);
       if (pinVerifyTimerRef.current) {
         window.clearTimeout(pinVerifyTimerRef.current);
         pinVerifyTimerRef.current = null;
@@ -294,8 +293,17 @@ export default function App() {
     }
   }, [isOnline, route.type]);
 
-  // Debounce search query & reset ignored chips when user modifies query text
   useEffect(() => {
+    if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home'){
+      setSearchInput('');setDebouncedSearch('');
+      if(isOnline&&navigator.onLine){entryAttempt.current++;entryBusy.current=false;setEntryPhase('name');setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});}
+      return;
+    }
+  }, [searchInput,isOnline,route]);
+
+  // Debounce search query & reset ignored chips when user modifies query text.
+  useEffect(() => {
+    if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home')return;
     if(voiceListening)return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
@@ -399,14 +407,14 @@ export default function App() {
 
   // Load detail listing when entering listing_detail route
   useEffect(() => {
-    if(!listings.length || !navigator.onLine || addModalOpen || route.type==='admin') return;
+    if(!listings.length || !navigator.onLine || addModalOpen || adminPinOpen || route.type==='admin') return;
     const image=document.querySelector<HTMLImageElement>('article img');
     const preload=()=>{void loadListingDetails().catch(()=>{});};
     // Prepare the next screen after the first card image, without delaying first paint.
     if(image?.complete&&image.naturalWidth>0)preload();
     else image?.addEventListener('load',preload,{once:true});
     return()=>image?.removeEventListener('load',preload);
-  }, [listings.length,addModalOpen,route.type]);
+  }, [listings.length,addModalOpen,adminPinOpen,route.type]);
   const detailRequestRef = useRef<{id:number;admin:boolean;task:Promise<void>} | null>(null);
   const detailVersionRef = useRef(0);
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
@@ -556,81 +564,43 @@ export default function App() {
       pinInputRef.current?.focus();
     }, 10);
 
+    const dismiss=()=>{setAdminPinOpen(false);entryAttempt.current++;entryBusy.current=false;setVerifyingPin(false);if(pinVerifyTimerRef.current){clearTimeout(pinVerifyTimerRef.current);pinVerifyTimerRef.current=null;}setAdminPinValue('');setAdminPinError(null);};
+    const handleKey=(e:KeyboardEvent)=>{if(e.key==='Escape')dismiss();};
     const handleOutside = (e: MouseEvent | TouchEvent) => {
       if (
         adminGateRef.current &&
         !adminGateRef.current.contains(e.target as Node)
       ) {
-        setAdminPinOpen(false);
-        setAdminPinValue('');
-        setAdminPinError(null);
+        dismiss();
       }
     };
 
     document.addEventListener('mousedown', handleOutside);
     document.addEventListener('touchstart', handleOutside);
+    document.addEventListener('keydown',handleKey);
     return () => {
       window.clearTimeout(focusTimer);
       document.removeEventListener('mousedown', handleOutside);
       document.removeEventListener('touchstart', handleOutside);
+      document.removeEventListener('keydown',handleKey);
     };
   }, [adminPinOpen]);
 
-  const handleBrandTap = () => {
-    // Completely ignore triple-tap action when offline (no field, no message)
-    if (!isOnline || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-      brandClicksRef.current = [];
-      if (brandResetTimerRef.current) {
-        window.clearTimeout(brandResetTimerRef.current);
-        brandResetTimerRef.current = null;
-      }
-      if (appRoute() !== '/' || window.location.search) {
-        navigateHome();
-      }
-      return;
-    }
-
-    const now = Date.now();
-    if (brandResetTimerRef.current) {
-      window.clearTimeout(brandResetTimerRef.current);
-      brandResetTimerRef.current = null;
-    }
-
-    const recent = [
-      ...brandClicksRef.current.filter((t) => now - t <= 2000),
-      now,
-    ];
-    brandClicksRef.current = recent;
-    if(recent.length===1)void loadAdminDashboard().catch(()=>{});
-
-    if (recent.length >= 3) {
-      brandClicksRef.current = [];
-      void loadAdminDashboard().catch(()=>{});
-      setAdminPinOpen(true);
+  const confirmEntryName = async (value:string) => {
+    if(normalizeEntryText(value)!==entryName||entryBusy.current||!navigator.onLine)return;
+    entryBusy.current=true;const attempt=++entryAttempt.current;setVerifyingPin(true);
+    try{
+      const status=await fetchAdminAuthStatus();
+      if(attempt!==entryAttempt.current)return;
       setAdminPinValue('');
-      setAdminPinError(null);
-      // Confirm real server reachability in background; if offline, silently close & clear
-      checkServerReachable().then((reachable) => {
-        if (!reachable) {
-          setAdminPinOpen(false);
-          setAdminPinValue('');
-          setAdminPinError(null);
-        }
-      });
-    } else {
-      brandResetTimerRef.current = window.setTimeout(() => {
-        brandClicksRef.current = [];
-        brandResetTimerRef.current = null;
-      }, 2000);
-      if (appRoute() !== '/' || window.location.search) {
-        navigateHome();
-      }
-    }
+      if(status.authenticated&&status.username){setAdminPinOpen(false);navigateAdmin();}
+      else{setEntryPhase('identity');window.setTimeout(()=>pinInputRef.current?.focus(),0);}
+    }finally{if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}}
   };
 
   const submitPinForVerification = async (rawCandidate: string) => {
     const trimmed = rawCandidate.trim();
-    if (verifyingPin || trimmed.length < 4) return;
+    if (entryPhase!=='identity'||entryBusy.current||verifyingPin || trimmed.length < 4) return;
     if (pinVerifyTimerRef.current) {
       window.clearTimeout(pinVerifyTimerRef.current);
       pinVerifyTimerRef.current = null;
@@ -642,8 +612,11 @@ export default function App() {
       return;
     }
     setVerifyingPin(true);
+    entryBusy.current=true;
+    const attempt=++entryAttempt.current;
     try {
       const res = await verifyAdminPinApi(trimmed);
+      if(attempt!==entryAttempt.current)return;
       if (res.authenticated) {
         setAdminPinOpen(false);
         setAdminPinValue('');
@@ -651,6 +624,7 @@ export default function App() {
         navigateAdmin();
       }
     } catch (err: any) {
+      if(attempt!==entryAttempt.current)return;
       if (err?.isOffline || !(await checkServerReachable())) {
         setAdminPinOpen(false);
         setAdminPinValue('');
@@ -663,12 +637,13 @@ export default function App() {
         pinInputRef.current?.focus();
       }, 10);
     } finally {
-      setVerifyingPin(false);
+      if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}
     }
   };
 
   const handlePinInputChange = (rawValue: string) => {
     if (verifyingPin) return;
+    if(entryPhase==='name'){setAdminPinValue(rawValue.slice(0,128));void confirmEntryName(rawValue);return;}
     if (pinVerifyTimerRef.current) {
       window.clearTimeout(pinVerifyTimerRef.current);
       pinVerifyTimerRef.current = null;
@@ -847,53 +822,27 @@ export default function App() {
           <div className="max-w-7xl mx-auto px-4 pt-3.5 pb-4 space-y-3.5">
             {/* Top row: Brand + Governorate Picker */}
             <div className="flex items-center justify-between gap-4">
-              <div ref={adminGateRef} className="relative">
+              <div className="relative">
                 <button
                   type="button"
-                  onClick={handleBrandTap}
+                  onClick={navigateHome}
                   className="cursor-pointer focus-visible:outline-none select-none"
                 >
                   <BrandLogo light size="md" />
                 </button>
 
-                {isOnline && adminPinOpen && (
-                  <div className="absolute top-full right-0 mt-2 bg-white rounded-xl p-2 shadow-xl border border-slate-200 w-44 sm:w-48 z-50">
-                    <input
-                      ref={pinInputRef}
-                      type="password"
-                      inputMode="text"
-                      autoFocus
-                      autoComplete="off"
-                      disabled={verifyingPin}
-                      value={adminPinValue}
-                      onChange={(e) => handlePinInputChange(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          submitPinForVerification(adminPinValue);
-                        }
-                      }}
-                      placeholder="اهلا وسهلا بكم"
-                      aria-label="اهلا وسهلا بكم"
-                      className="w-full h-9 px-2.5 rounded-lg border border-slate-200 bg-slate-50 text-[#0D2545] placeholder:text-slate-400 placeholder:tracking-normal text-xs text-center tracking-widest focus:outline-none focus:ring-2 focus:ring-[#F96B11] focus:bg-white"
-                    />
-                    {adminPinError && (
-                      <p className="mt-1 text-[11px] font-bold text-red-600 text-center">
-                        {adminPinError}
-                      </p>
-                    )}
-                  </div>
-                )}
+
               </div>
 
               <AppSettings/>
 
             </div>
             {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
-            <div className="relative z-30">
+            <div ref={adminGateRef} className="relative z-30">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
+                autoComplete="off"
                 value={searchInput}
                 onChange={(e) => {
                   setSearchInput(e.target.value);
@@ -924,6 +873,16 @@ export default function App() {
               )}
 
               {/* Live Suggestions Dropdown */}
+              {isOnline&&adminPinOpen&&(
+                <div data-entry-active className="mt-2 w-44 sm:w-48">
+                  <input ref={pinInputRef} type={entryPhase==='identity'?'password':'text'} inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
+                    aria-label={entryPhase==='identity'?'التحقق من الهوية':'إدخال إضافي'} placeholder={entryPhase==='identity'?'التحقق من الهوية':''}
+                    disabled={verifyingPin} value={adminPinValue} onChange={e=>handlePinInputChange(e.target.value)}
+                    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(entryPhase==='name')void confirmEntryName(adminPinValue);else void submitPinForVerification(adminPinValue);}}}
+                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[#0D2545] text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#F96B11]"/>
+                  {adminPinError&&<p role="alert" className="mt-1 text-[11px] text-red-600">{adminPinError}</p>}
+                </div>
+              )}
 
             </div>
           </div>

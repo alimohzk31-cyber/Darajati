@@ -1,4 +1,5 @@
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
+import {isReservedSearchText} from './shared/privateSearchEntry.ts';
 import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
 import {validateUploadedVideo} from './server/videoInspector.ts';
 import {createRateLimit, securityHeaders, normalizeUploadedImage} from './server/security.ts';
@@ -1737,6 +1738,7 @@ app.post('/api/admin/synonyms', asyncRoute(requireAdmin), asyncRoute(async (req,
     const term = String(req.body?.term || '').trim().slice(0, 80);
     const target_type = String(req.body?.target_type || '').trim();
     const canonical_value = String(req.body?.canonical_value || '').trim().slice(0, 120);
+    if(isReservedSearchText(term)||isReservedSearchText(canonical_value)||isReservedSearchText(JSON.stringify(req.body?.disambiguation_options||[]))){res.status(400).json({error:'بيانات المصطلح غير صالحة.'});return;}
     const category_id = req.body?.category_id ? Number(req.body.category_id) : null;
     const disambiguation_options = Array.isArray(req.body?.disambiguation_options)
         ? req.body.disambiguation_options.slice(0, 10)
@@ -1793,6 +1795,7 @@ app.patch('/api/admin/synonyms/:id', asyncRoute(requireAdmin), asyncRoute(async 
     let canonical_value = req.body?.canonical_value !== undefined
         ? String(req.body.canonical_value).trim().slice(0, 120)
         : existing.canonical_value;
+    if(isReservedSearchText(term)||isReservedSearchText(canonical_value)||isReservedSearchText(JSON.stringify(req.body?.disambiguation_options||existing.disambiguation_options_json||[]))){res.status(400).json({error:'بيانات المصطلح غير صالحة.'});return;}
     const category_id = req.body?.category_id !== undefined
         ? req.body.category_id
             ? Number(req.body.category_id)
