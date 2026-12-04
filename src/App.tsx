@@ -267,21 +267,21 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [isOnline, route.type]);
 
-  // Immediately close/hide any protected input or workspace if connection drops
+  // Never retain a protected workspace offline. Public-read failures must not block a fresh session check.
   useEffect(() => {
     if (!isOnline) {
       purgeAdminAndSensitiveOfflineCaches();
-      entryAttempt.current++;
-      entryBusy.current=false;setVerifyingPin(false);
-      if (pinVerifyTimerRef.current) {
-        window.clearTimeout(pinVerifyTimerRef.current);
-        pinVerifyTimerRef.current = null;
+      if(internetOffline){
+        entryAttempt.current++;
+        entryBusy.current=false;setVerifyingPin(false);
+        if (pinVerifyTimerRef.current) {
+          window.clearTimeout(pinVerifyTimerRef.current);
+          pinVerifyTimerRef.current = null;
+        }
+        setAdminPinOpen(false);
+        setAdminPinValue('');
+        setAdminPinError(null);
       }
-      setAdminPinOpen(false);
-      setAdminPinValue('');
-      setAdminPinError(null);
-      setVerifyingPin(false);
-
       if (route.type === 'admin') {
         clearAdminCsrfToken();
         if (appRoute() === '/admin') {
@@ -290,12 +290,12 @@ export default function App() {
         setRoute({ type: 'tab', tab: 'home' });
       }
     }
-  }, [isOnline, route.type]);
+  }, [isOnline, internetOffline, route.type]);
 
   useEffect(() => {
     if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home'){
       setSearchInput('');setDebouncedSearch('');
-      if(isOnline&&navigator.onLine){entryAttempt.current++;entryBusy.current=false;setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});void checkEntrySession();}
+      if(navigator.onLine){entryAttempt.current++;entryBusy.current=false;setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});void checkEntrySession();}
       return;
     }
   }, [searchInput,isOnline,route]);
@@ -873,7 +873,7 @@ export default function App() {
 
               </div>
               {/* Secure session authentication */}
-              {isOnline&&adminPinOpen&&(
+              {adminPinOpen&&!internetOffline&&(
                 <div data-entry-active className="mt-2 w-44 sm:w-48">
                   <input ref={pinInputRef} type="password" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
                     aria-label="التحقق من الهوية" placeholder="التحقق من الهوية"

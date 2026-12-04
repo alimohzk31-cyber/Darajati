@@ -1,7 +1,7 @@
 // Replace only an obsolete application document, never user storage or a draft.
 export function watchApplicationUpdates(){
  if(!('serviceWorker' in navigator))return;
- let controlled=Boolean(navigator.serviceWorker.controller),pending=false,checking=false;
+ let controlled=Boolean(navigator.serviceWorker.controller),pending=true,checking=false;
  const entry=document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src');
  const safe=()=>navigator.onLine&&document.visibilityState==='visible'&&!document.querySelector('form,[aria-modal="true"],.admin-workspace,.voice-search-button[aria-pressed="true"]')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'');
  const check=async()=>{
@@ -19,5 +19,7 @@ export function watchApplicationUpdates(){
  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(controlled){pending=true;void check();}controlled=true;});
  document.addEventListener('focusout',()=>window.setTimeout(check,250));
  document.addEventListener('visibilitychange',check);window.addEventListener('online',check);
+ // Also check an already-controlled document: activation may precede this listener.
+ window.setTimeout(check,0);
  window.setInterval(check,10000);
 }
