@@ -1,5 +1,5 @@
 import {SearchResults} from './components/SearchResults';
-import {entryCode,entryName,normalizeEntryText} from '../shared/privateSearchEntry';
+import {entryCode,isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -127,7 +127,7 @@ export default function App() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
   const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);},[]);
+  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(isReservedSearchText(text)?'':text.trim());setIgnoredChips(current=>current.length?[]:current);},[]);
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -153,7 +153,6 @@ export default function App() {
   const [adminPinValue, setAdminPinValue] = useState('');
   const [adminPinError, setAdminPinError] = useState<string | null>(null);
   const [verifyingPin, setVerifyingPin] = useState(false);
-  const [entryPhase,setEntryPhase]=useState<'name'|'identity'>('name');
   const entryAttempt=useRef(0);
   const entryBusy=useRef(false);
   const pinVerifyTimerRef = useRef<number | null>(null);
@@ -296,14 +295,14 @@ export default function App() {
   useEffect(() => {
     if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home'){
       setSearchInput('');setDebouncedSearch('');
-      if(isOnline&&navigator.onLine){entryAttempt.current++;entryBusy.current=false;setEntryPhase('name');setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});}
+      if(isOnline&&navigator.onLine){entryAttempt.current++;entryBusy.current=false;setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});void checkEntrySession();}
       return;
     }
   }, [searchInput,isOnline,route]);
 
   // Debounce search query & reset ignored chips when user modifies query text.
   useEffect(() => {
-    if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home')return;
+    if(isReservedSearchText(searchInput))return;
     if(voiceListening)return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
@@ -586,21 +585,21 @@ export default function App() {
     };
   }, [adminPinOpen]);
 
-  const confirmEntryName = async (value:string) => {
-    if(normalizeEntryText(value)!==entryName||entryBusy.current||!navigator.onLine)return;
+  async function checkEntrySession() {
+    if(entryBusy.current||!navigator.onLine)return;
     entryBusy.current=true;const attempt=++entryAttempt.current;setVerifyingPin(true);
     try{
       const status=await fetchAdminAuthStatus();
       if(attempt!==entryAttempt.current)return;
       setAdminPinValue('');
       if(status.authenticated&&status.username){setAdminPinOpen(false);navigateAdmin();}
-      else{setEntryPhase('identity');window.setTimeout(()=>pinInputRef.current?.focus(),0);}
+      else{window.setTimeout(()=>pinInputRef.current?.focus(),0);}
     }finally{if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}}
   };
 
   const submitPinForVerification = async (rawCandidate: string) => {
     const trimmed = rawCandidate.trim();
-    if (entryPhase!=='identity'||entryBusy.current||verifyingPin || trimmed.length < 4) return;
+    if (entryBusy.current||verifyingPin || trimmed.length < 4) return;
     if (pinVerifyTimerRef.current) {
       window.clearTimeout(pinVerifyTimerRef.current);
       pinVerifyTimerRef.current = null;
@@ -643,7 +642,6 @@ export default function App() {
 
   const handlePinInputChange = (rawValue: string) => {
     if (verifyingPin) return;
-    if(entryPhase==='name'){setAdminPinValue(rawValue.slice(0,128));void confirmEntryName(rawValue);return;}
     if (pinVerifyTimerRef.current) {
       window.clearTimeout(pinVerifyTimerRef.current);
       pinVerifyTimerRef.current = null;
@@ -839,6 +837,7 @@ export default function App() {
             </div>
             {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
             <div ref={adminGateRef} className="relative z-30">
+              <div className="relative">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -849,7 +848,7 @@ export default function App() {
 
                 }}
                 onKeyDown={(e) => {
-                  if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
+                  if(e.key==='Enter'&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());
 
                 }}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
@@ -872,13 +871,14 @@ export default function App() {
                 </button>
               )}
 
-              {/* Live Suggestions Dropdown */}
+              </div>
+              {/* Secure session authentication */}
               {isOnline&&adminPinOpen&&(
                 <div data-entry-active className="mt-2 w-44 sm:w-48">
-                  <input ref={pinInputRef} type={entryPhase==='identity'?'password':'text'} inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
-                    aria-label={entryPhase==='identity'?'التحقق من الهوية':'إدخال إضافي'} placeholder={entryPhase==='identity'?'التحقق من الهوية':''}
+                  <input ref={pinInputRef} type="password" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
+                    aria-label="التحقق من الهوية" placeholder="التحقق من الهوية"
                     disabled={verifyingPin} value={adminPinValue} onChange={e=>handlePinInputChange(e.target.value)}
-                    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(entryPhase==='name')void confirmEntryName(adminPinValue);else void submitPinForVerification(adminPinValue);}}}
+                    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void submitPinForVerification(adminPinValue);}}}
                     className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[#0D2545] text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#F96B11]"/>
                   {adminPinError&&<p role="alert" className="mt-1 text-[11px] text-red-600">{adminPinError}</p>}
                 </div>
@@ -934,6 +934,7 @@ export default function App() {
             </div>
 
             <div className="relative z-30">
+              <div className="relative">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
@@ -943,7 +944,7 @@ export default function App() {
 
                 }}
                 onKeyDown={(e) => {
-                  if(e.key==='Enter')setDebouncedSearch(searchInput.trim());
+                  if(e.key==='Enter'&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());
 
                 }}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
@@ -964,7 +965,7 @@ export default function App() {
                   <X className="w-4 h-4" />
                 </button>
               )}
-
+              </div>
 
             </div>
           </div>
