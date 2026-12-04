@@ -1,5 +1,5 @@
 import {SearchResults} from './components/SearchResults';
-import {entryCode,isReservedSearchText} from '../shared/privateSearchEntry';
+import {isAdminEntryText,isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -127,7 +127,7 @@ export default function App() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
   const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=useCallback((text:string)=>{setSearchInput(text);setDebouncedSearch(isReservedSearchText(text)?'':text.trim());setIgnoredChips(current=>current.length?[]:current);},[]);
+  const commitVoiceSearch=(text:string)=>{if(!handleSearchInput(text))setDebouncedSearch(isReservedSearchText(text)?'':text.trim());setIgnoredChips(current=>current.length?[]:current);};
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -292,13 +292,26 @@ export default function App() {
     }
   }, [isOnline, internetOffline, route.type]);
 
-  useEffect(() => {
-    if(searchInput.trim()===entryCode&&route.type==='tab'&&route.tab==='home'){
+  // Inspect the original DOM value before debouncing, tokenization or synonyms.
+  function handleSearchInput(raw:string):boolean {
+    if(isAdminEntryText(raw)){
       setSearchInput('');setDebouncedSearch('');
-      if(navigator.onLine){entryAttempt.current++;entryBusy.current=false;setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);void loadAdminDashboard().catch(()=>{});void checkEntrySession();}
-      return;
+      if(navigator.onLine&&!entryBusy.current){
+        setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);
+        void loadAdminDashboard().catch(()=>{});void checkEntrySession();
+      }
+      return true;
     }
-  }, [searchInput,isOnline,route]);
+    setSearchInput(raw);
+    return false;
+  }
+
+  function handleSearchKeyDown(event:React.KeyboardEvent<HTMLInputElement>){
+    if(event.key!=='Enter')return;
+    const raw=event.currentTarget.value;
+    if(isAdminEntryText(raw)){event.preventDefault();handleSearchInput(raw);}
+    else if(!isReservedSearchText(raw))setDebouncedSearch(raw.trim());
+  }
 
   // Debounce search query & reset ignored chips when user modifies query text.
   useEffect(() => {
@@ -667,6 +680,17 @@ export default function App() {
     }
   };
 
+  const secureEntryField = adminPinOpen&&!internetOffline&&(
+    <div data-entry-active className="mt-2 w-44 sm:w-48">
+      <input ref={pinInputRef} type="password" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
+        aria-label="التحقق من الهوية" placeholder="التحقق من الهوية"
+        disabled={verifyingPin} value={adminPinValue} onChange={e=>handlePinInputChange(e.target.value)}
+        onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void submitPinForVerification(adminPinValue);}}}
+        className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[#0D2545] text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#F96B11]"/>
+      {adminPinError&&<p role="alert" className="mt-1 text-[11px] text-red-600">{adminPinError}</p>}
+    </div>
+  );
+
   // Render Protected Workspace ONLY when verified online
   if (route.type === 'admin' && isOnline) {
     return (
@@ -841,21 +865,18 @@ export default function App() {
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
+                dir="auto"
+                autoCorrect="off"
+                spellCheck={false}
                 autoComplete="off"
                 value={searchInput}
-                onChange={(e) => {
-                  setSearchInput(e.target.value);
-
-                }}
-                onKeyDown={(e) => {
-                  if(e.key==='Enter'&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());
-
-                }}
+                onChange={e=>handleSearchInput(e.currentTarget.value)}
+                onKeyDown={handleSearchKeyDown}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
                 aria-label="ابحث عن دراجة"
                 className="w-full h-11 sm:h-12 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium shadow-xs focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
-              <VoiceSearchButton value={searchInput} onTranscript={setSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
+              <VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
               {searchInput && (
                 <button
                   type="button"
@@ -872,17 +893,7 @@ export default function App() {
               )}
 
               </div>
-              {/* Secure session authentication */}
-              {adminPinOpen&&!internetOffline&&(
-                <div data-entry-active className="mt-2 w-44 sm:w-48">
-                  <input ref={pinInputRef} type="password" inputMode="text" autoComplete="off" autoCorrect="off" spellCheck={false}
-                    aria-label="التحقق من الهوية" placeholder="التحقق من الهوية"
-                    disabled={verifyingPin} value={adminPinValue} onChange={e=>handlePinInputChange(e.target.value)}
-                    onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();void submitPinForVerification(adminPinValue);}}}
-                    className="w-full h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[#0D2545] text-xs text-center focus:outline-none focus:ring-2 focus:ring-[#F96B11]"/>
-                  {adminPinError&&<p role="alert" className="mt-1 text-[11px] text-red-600">{adminPinError}</p>}
-                </div>
-              )}
+              {secureEntryField}
 
             </div>
           </div>
@@ -933,24 +944,22 @@ export default function App() {
               </div>
             </div>
 
-            <div className="relative z-30">
+            <div ref={adminGateRef} className="relative z-30">
               <div className="relative">
               <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="search"
+                autoComplete="off"
+                dir="auto"
+                autoCorrect="off"
+                spellCheck={false}
                 value={searchInput}
-                onChange={(e) => {
-                  setSearchInput(e.target.value);
-
-                }}
-                onKeyDown={(e) => {
-                  if(e.key==='Enter'&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());
-
-                }}
+                onChange={e=>handleSearchInput(e.currentTarget.value)}
+                onKeyDown={handleSearchKeyDown}
                 placeholder="ابحث باللهجة العراقية أو بصوتك"
                 className="w-full h-11 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
-              <VoiceSearchButton value={searchInput} onTranscript={setSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
+              <VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>
               {searchInput && (
                 <button
                   type="button"
@@ -966,6 +975,7 @@ export default function App() {
                 </button>
               )}
               </div>
+              {secureEntryField}
 
             </div>
           </div>

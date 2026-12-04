@@ -33,6 +33,14 @@
   scrollbar-width: none;
 }
 
+/* The app provides one accessible clear button; hide the browser's duplicate X. */
+.darajati-app input[type="search"]::-webkit-search-cancel-button,
+.darajati-app input[type="search"]::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 /* Existing masthead, slider and navigation styles. */
 .home-header { background: #031f3c; border-radius: 0 0 1rem 1rem; }
 .home-header > div:first-child { padding: .625rem 1rem .5rem; }
