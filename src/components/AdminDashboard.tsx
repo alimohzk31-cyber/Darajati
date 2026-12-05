@@ -1,3 +1,4 @@
+import {openExperiencePanel} from '../utils/experienceEvents';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -2626,6 +2627,7 @@ export function AdminDashboard({
 
         {/* Scrollable Navigation Links */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
+          <button type="button" onClick={()=>{setSidebarOpen(false);openExperiencePanel('moderation');}} className="w-full px-3.5 h-12 rounded-xl text-sm font-bold text-amber-300 border border-amber-400/30">الأخبار والمجتمع والرحلات</button>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;

@@ -1,3 +1,4 @@
+import {HomeExperience,ExperiencePanels,openExperiencePanel} from './components/HomeExperience';
 import {SearchResults} from './components/SearchResults';
 import {isAdminEntryText,isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
@@ -55,7 +56,6 @@ import {
 } from './utils/api';
 import { purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
-import { HeroSlider } from './components/HeroSlider';
 import { marketingSlides } from './marketingSlides';
 import { ListingCard } from './components/ListingCard';
 import { LatestListings } from './components/LatestListings';
@@ -123,6 +123,7 @@ export default function App() {
   const [governorate, setGovernorate] = useState<string>(() =>
     getSavedGovernorate()
   );
+  const [favoritesOnly,setFavoritesOnly]=useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
@@ -496,6 +497,7 @@ export default function App() {
   }, [isOnline, showTransientNotice]);
 
   const navigateHome = useCallback(() => {
+    setFavoritesOnly(false);
     if (appRoute() !== '/' || window.location.search) {
       window.history.pushState({}, '', appPath('/'));
     }
@@ -694,6 +696,7 @@ export default function App() {
   // Render Protected Workspace ONLY when verified online
   if (route.type === 'admin' && isOnline) {
     return (
+      <>
       <Suspense fallback={null}>
         <AdminDashboard
           onBackToApp={navigateHome}
@@ -702,6 +705,8 @@ export default function App() {
           }}
         />
       </Suspense>
+      <ExperiencePanels/>
+      </>
     );
   }
 
@@ -808,15 +813,6 @@ export default function App() {
     );
   }
 
-  const homeHero=(sliders.length > 0 && <div className="home-hero-shell">
-            <HeroSlider slides={sliders} onSlideClick={(slide) => {
-              if (slide.link_category_id) {
-                const cat = categories.find(category => category.id === slide.link_category_id);
-                if (cat) openCategoryDetail(cat);
-              }
-            }} />
-          </div>);
-
   const activeNavTab: PrimaryTab =
     (route.type === 'tab' && route.tab === 'categories') ||
     route.type === 'category_detail'
@@ -838,31 +834,10 @@ export default function App() {
         </div>
       )}
 
-      {/* TOP HEADER */}
-      {route.type === 'tab' && route.tab === 'home' && (
-        <header className="home-header bg-[#0D2545] text-white shadow-sm">
-          <div className="max-w-7xl mx-auto px-4 pt-3.5 pb-4 space-y-3.5">
-            {/* Top row: Brand + Governorate Picker */}
-            <div className="flex items-center justify-between gap-4">
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={navigateHome}
-                  className="cursor-pointer focus-visible:outline-none select-none"
-                >
-                  <BrandLogo light size="md" />
-                </button>
-
-
-              </div>
-
-              <AppSettings/>
-
-            </div>
-            {/* Smart Search Bar directly inside Navy Header with live autocomplete */}
+      {route.type==='tab'&&route.tab==='home'&&<HomeExperience searchActive={searchActive} suspendMedia={adminPinOpen} sliders={sliders} categories={categories} onCategory={openCategoryDetail} onBrowse={navigateCategories} onSwap={()=>{navigateHome();setSearchInput('تبديل');setDebouncedSearch('تبديل');}} search={
             <div ref={adminGateRef} className="relative z-30">
               <div className="relative">
-              <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <button type="button" className="lab-search-submit" aria-label="تنفيذ البحث" onClick={()=>{if(!handleSearchInput(searchInput)&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());}}><Search/></button>
               <input
                 type="search"
                 dir="auto"
@@ -896,10 +871,7 @@ export default function App() {
               {secureEntryField}
 
             </div>
-          </div>
-          {!searchActive && homeHero}
-        </header>
-      )}
+      }/>}
 
       {route.type === 'tab' && route.tab === 'categories' && (
         <header className="bg-[#0D2545] text-white shadow-sm">
@@ -946,7 +918,7 @@ export default function App() {
 
             <div ref={adminGateRef} className="relative z-30">
               <div className="relative">
-              <Search className="w-5 h-5 text-slate-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <button type="button" className="lab-search-submit" aria-label="تنفيذ البحث" onClick={()=>{if(!handleSearchInput(searchInput)&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());}}><Search/></button>
               <input
                 type="search"
                 autoComplete="off"
@@ -1011,6 +983,7 @@ export default function App() {
                   <div className="aspect-[4/3] w-full overflow-hidden bg-slate-100">
                     <ProgressiveImage
                       src={cat.image_url}
+                      width={480}
                       alt={cat.name_ar}
                       containerClassName="w-full h-full"
                       className="group-hover:scale-105 transition-transform duration-300"
@@ -1043,10 +1016,11 @@ export default function App() {
                 <div className="flex items-center gap-2 min-w-0">
                   <span aria-hidden="true" className="w-1 h-5 rounded-full bg-[#F96B11] shrink-0" />
                   <h2 className="text-lg sm:text-xl font-extrabold text-[#0D2545]">
-                    {route.type === 'category_detail' ? `منشورات ${route.category.name_ar}` : 'أحدث الدراجات'}
+                    {route.type === 'category_detail' ? `منشورات ${route.category.name_ar}` : favoritesOnly?'المفضلة':'أحدث الإعلانات'}
                   </h2>
                   {!loadingListings && <span className="text-xs text-slate-500 font-semibold tabular-nums">({listings.length})</span>}
                 </div>
+                {route.type==='tab'&&<div className="lab-listing-actions"><button onClick={()=>{setFavoritesOnly(false);document.querySelector<HTMLButtonElement>('.load-more-bikes')?.click();document.querySelector('.latest-listings')?.scrollIntoView({behavior:'smooth'});}}>عرض الكل</button></div>}
                 <PWAInstallButton />
               </div>}
 
@@ -1324,7 +1298,7 @@ export default function App() {
                 <SearchResults items={listings} nearResults={nearResults} favorites={favorites} onToggleFavorite={handleToggleFavorite} onSelect={selectPublicListing}/>
               ) : (
                 route.type === 'tab' && route.tab === 'home' ? <LatestListings
-                  listings={listings}
+                  listings={favoritesOnly?listings.filter(item=>favorites.includes(item.id)):listings}
                   favorites={favorites}
                   resetKey={JSON.stringify([debouncedSearch, governorate, effectiveCategoryId, minPrice, maxPrice, sortBy, filterCondition, filterBrand, ignoredChips])}
                   onToggleFavorite={handleToggleFavorite}
@@ -1348,7 +1322,8 @@ export default function App() {
           </>
         )}
 
-        {searchActive && route.type==='tab' && route.tab==='home' && homeHero}
+        {favoritesOnly&&favorites.length===0&&<p className="text-center py-8">لم تضف إعلانات إلى المفضلة بعد. اضغط القلب لحفظ إعلان.</p>}
+        <button className="lab-install-link" onClick={()=>openExperiencePanel('install')}>تثبيت دراجتي على جهازك</button>
         {/* Quiet Footer */}
         <footer className="space-y-2">
           <div className="marketing-cover">
@@ -1369,7 +1344,10 @@ export default function App() {
         onSelectHome={navigateHome}
         onSelectCategories={navigateCategories}
         onOpenAdd={handleRequestOpenAdd}
+        favoritesActive={favoritesOnly}
+        onSelectFavorites={()=>{navigateHome();setSearchInput('');setDebouncedSearch('');setFilterCategoryId(null);setMinPrice('');setMaxPrice('');setFilterBrand('');setFilterCondition('');setIgnoredChips([]);setFavoritesOnly(true);window.setTimeout(()=>document.querySelector('.home-main')?.scrollIntoView({behavior:'smooth'}),50);}}
       />
+      <ExperiencePanels/>
 
       {/* Add Bike / Product Modal */}
       <AddListingModal

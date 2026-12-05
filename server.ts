@@ -1,3 +1,4 @@
+﻿import {createExperienceRouter} from './server/experience.ts';
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
 import {isReservedSearchText} from './shared/privateSearchEntry.ts';
 import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
@@ -1236,6 +1237,8 @@ app.post('/api/analytics/visit', asyncRoute(async (req, res) => {
     const info = await db.prepare(`INSERT OR IGNORE INTO site_visits (session_id) VALUES (?)`).run(sessionId);
     res.json({ counted: info.changes > 0 });
 }));
+app.use('/api',createExperienceRouter({database:db,requireAdmin:asyncRoute(requireAdmin),getSession:(req,res)=>getAdminSession(req,res,{touchActivity:false}),sameOrigin:verifySameOrigin,ownerToken:(req,res,create)=>{const existing=parseCookies(req)[OWNER_COOKIE_NAME]||'';return create?getOrCreateOwnerMediaCookie(req,res):/^[a-f0-9]{32,128}$/.test(existing)?existing:'';}}));
+
 // ================= ADMIN AUTH & HARDENED MANAGEMENT =================
 const PIN_MAX_ATTEMPTS = 5;
 const PIN_WINDOW_MS = 15 * 60 * 1000;
@@ -1638,7 +1641,7 @@ app.get('/api/admin/audit-logs', asyncRoute(requireAdmin), asyncRoute(async (_re
 // Admin Settings
 app.get('/api/admin/settings', asyncRoute(requireAdmin), asyncRoute(async (_req, res) => {
     const rows = await db
-        .prepare(`SELECT key, value FROM admin_settings WHERE key != 'admin_pin_hash'`)
+        .prepare(`SELECT key, value FROM admin_settings WHERE key NOT IN ('admin_pin_hash','experience_content_v1')`)
         .all() as Array<{
         key: string;
         value: string;

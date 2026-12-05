@@ -10,8 +10,8 @@ export function LatestListings({ listings, favorites, onToggleFavorite, onSelect
   onSelect: (listing: Listing) => void;
   resetKey: string;
 }) {
-  const [visibleCount, setVisibleCount] = useState(12);
-  useEffect(() => setVisibleCount(12), [resetKey]);
+  const [visibleCount, setVisibleCount] = useState(3);
+  useEffect(() => setVisibleCount(3), [resetKey]);
   return <div className="space-y-3">
     <div className="latest-listings" aria-label="إعلانات الدراجات">
       {listings.slice(0, visibleCount).map((listing, index) => <ListingCard

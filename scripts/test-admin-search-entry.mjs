@@ -11,7 +11,7 @@ try{for(const authenticated of [false,true]){
  await page.route('**/api/admin/**',async route=>{const url=route.request().url();if(url.endsWith('/auth-status')){checks++;return route.fulfill({json:{authenticated,username:authenticated?'admin':null,role:authenticated?'admin':null,csrfToken:authenticated?'qa-only':null}});}if(url.endsWith('/verify-pin'))posts++;return route.fulfill({json:{}});});
  page.on('request',r=>{if(r.url().includes('/api/search'))searches.push(decodeURIComponent(r.url()));});
  await page.goto(base);const input=page.getByRole('searchbox').first();await input.waitFor();
- const logo=page.getByRole('button',{name:'دراجتي',exact:true});await logo.click();await logo.click();await logo.click();assert.equal(checks,0);
+ const logo=page.locator('.lab-hero-brand');await logo.click();await logo.click();await logo.click();assert.equal(checks,0);
  await input.fill('199'+String.fromCharCode(36)+'444');await page.waitForTimeout(350);assert.equal(checks,0);assert.equal(await page.locator('[data-entry-active]').count(),0);
  await input.fill(entryCode.slice(0,-1));await page.waitForTimeout(300);assert.equal(checks,0);
  const at=Date.now();await input.fill(entryCode);

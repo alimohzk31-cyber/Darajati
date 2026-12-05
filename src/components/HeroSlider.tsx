@@ -6,9 +6,11 @@ import { SliderItem } from '../types';
 export function HeroSlider({
   slides,
   onSlideClick,
+  pauseMedia = false,
 }: {
   slides: SliderItem[];
   onSlideClick?: (slide: SliderItem) => void;
+  pauseMedia?: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -28,7 +30,7 @@ export function HeroSlider({
       setLoadedUrl(currentUrl);
     }
   }, [activeIndex, currentUrl]);
-  const preloadNext = visible && inView && loadedUrl === currentUrl;
+  const preloadNext = !pauseMedia && visible && inView && loadedUrl === currentUrl;
   const [reducedMotion,setReducedMotion]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(()=>{const changed=()=>setVisible(!document.hidden);document.addEventListener('visibilitychange',changed);const media=window.matchMedia('(prefers-reduced-motion: reduce)');const motion=()=>setReducedMotion(media.matches);media.addEventListener('change',motion);const observer=new IntersectionObserver(([entry])=>setInView(entry.isIntersecting));if(containerRef.current)observer.observe(containerRef.current);return()=>{document.removeEventListener('visibilitychange',changed);media.removeEventListener('change',motion);observer.disconnect();};},[]);
 
@@ -39,12 +41,12 @@ export function HeroSlider({
   }, [count, activeIndex]);
 
   useEffect(() => {
-    if (count <= 1 || isDragging || !visible || !inView || reducedMotion) return;
+    if (pauseMedia || count <= 1 || isDragging || !visible || !inView || reducedMotion) return;
     const timer = window.setInterval(() => {
       setActiveIndex((prev) => (prev + 1) % count);
     }, 4000);
     return () => window.clearInterval(timer);
-  }, [count, isDragging, visible, inView, reducedMotion, activeIndex]);
+  }, [count, isDragging, visible, inView, reducedMotion, activeIndex, pauseMedia]);
 
   if (count === 0) return null;
 
@@ -119,7 +121,7 @@ export function HeroSlider({
           >
             {(idx===activeIndex || (preloadNext && idx===(activeIndex+1)%count) ||
               (isDragging && idx===(activeIndex-1+count)%count)) && <img
-              src={slide.image_url}
+              src={pauseMedia ? undefined : slide.image_url}
               ref={idx === activeIndex ? activeImage : undefined}
               alt={slide.subtitle || slide.title}
               width={1200} height={400}

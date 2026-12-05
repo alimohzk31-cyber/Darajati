@@ -1080,3 +1080,16 @@ export function saveOwnership(entry: SavedOwnership): void {
 export function getOwnerTokenForListing(listingId: number): string | undefined {
   return getMyOwnerships().find((x) => x.listingId === listingId)?.ownerToken;
 }
+// Experience features share the original API transport, connectivity and CSRF policy.
+export function fetchExperience(section:'news'|'community'|'trips'|'notifications') {
+  return requestJson<any[]>(section==='notifications'?'/api/experience/notifications/mine':`/api/experience/${section}`);
+}
+export function createExperience(section:'community'|'trips',payload:Record<string,FormDataEntryValue>) {
+  return requestJson<any>(`/api/experience/${section}`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+}
+export function toggleTripParticipation(id:string) {
+  return requestJson<any>(`/api/experience/trips/${encodeURIComponent(id)}/join`,{method:'POST'});
+}
+export function fetchAdminExperience(){return requestJson<any[]>('/api/admin/experience');}
+export function publishExperienceNews(payload:Record<string,FormDataEntryValue>){return requestJson<any>('/api/admin/experience',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,section:'news'})});}
+export function moderateExperience(id:string,status:'approved'|'rejected'){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});}
