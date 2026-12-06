@@ -30,3 +30,27 @@ header:not(.lab-hero) .lab-search-submit{position:absolute;right:0;top:0;height:
 
 .experience-moderation-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.experience-moderation-actions button{border:1px solid var(--lab-line);border-radius:10px;padding:7px 12px;background:var(--lab-card);color:var(--lab-text);font-weight:700}
 .is-searching .lab-hero{min-height:86px;height:86px}.is-searching .lab-hero-art,.is-searching .lab-hero-copy,.is-searching .lab-local-label,.is-searching .lab-shortcuts,.is-searching .lab-discover{display:none}.is-searching .lab-hero-brand{top:12px;right:calc(50% - 70px)}.is-searching .lab-hero-brand>span:last-child{display:none}.is-searching .lab-hero-brand img{width:44px!important;height:44px!important}.is-searching .lab-hero-brand>span:first-child>span{font-size:28px}.is-searching .lab-topbar{padding-top:14px}.is-searching .lab-home-content{margin-bottom:18px}
+
+/* Home latest ads: one consistent RTL row; other application sections keep their layout. */
+.darajati-app .home-main .latest-listings{grid-template-columns:minmax(0,1fr);gap:12px}
+.darajati-app .home-main .listing-card{flex-direction:row;height:184px!important;min-height:184px;border-radius:20px}
+.darajati-app .home-main .listing-card__image{width:clamp(128px,30%,260px)!important;height:100%!important;flex-basis:auto!important}
+.darajati-app .home-main .listing-card__body{padding:12px 16px!important;min-height:0!important;gap:4px;overflow:hidden}
+.darajati-app .home-main .listing-card__body h3{font-size:20px!important;line-height:1.5;padding-left:34px}
+.darajati-app .home-main .listing-card__metadata{display:block;font-size:13px!important}
+.darajati-app .home-main .listing-card__location{display:flex;font-size:13px!important}
+.darajati-app .home-main .listing-card__date{display:block;font-size:12px;color:var(--lab-muted)!important}
+.darajati-app .home-main .listing-card__price{font-size:23px!important}
+.darajati-app .home-main .listing-card__currency{font-size:14px!important}
+.darajati-app .home-main .listing-card__favorite{left:10px!important;top:10px!important;width:34px;height:34px;color:var(--lab-muted)!important;background:var(--lab-bg)!important}
+@media(max-width:600px){
+ .darajati-app .home-main .listing-card{height:160px!important;min-height:160px;border-radius:16px}
+ .darajati-app .home-main .listing-card__image{width:34%!important}
+ .darajati-app .home-main .listing-card__body{padding:8px 10px!important;gap:3px}
+ .darajati-app .home-main .listing-card__body h3{font-size:16px!important;padding-left:27px}
+ .darajati-app .home-main .listing-card__metadata,.darajati-app .home-main .listing-card__location{font-size:11px!important}
+ .darajati-app .home-main .listing-card__date{font-size:10px}
+ .darajati-app .home-main .listing-card__price{font-size:20px!important}
+ .darajati-app .home-main .listing-card__currency{font-size:12px!important}
+ .darajati-app .home-main .listing-card__favorite{left:7px!important;top:7px!important;width:28px;height:28px}
+}
