@@ -835,6 +835,7 @@ export default function App() {
                 type={adminPinOpen?'password':'search'}
                 ref={pinInputRef}
                 data-admin-auth={adminPinOpen?'true':undefined}
+                disabled={adminPinOpen&&verifyingPin}
                 enterKeyHint={adminPinOpen?'go':'search'}
                 autoCapitalize="none"
                 dir="auto"
@@ -920,6 +921,7 @@ export default function App() {
                 type={adminPinOpen?'password':'search'}
                 ref={pinInputRef}
                 data-admin-auth={adminPinOpen?'true':undefined}
+                disabled={adminPinOpen&&verifyingPin}
                 enterKeyHint={adminPinOpen?'go':'search'}
                 autoCapitalize="none"
                 autoComplete="off"
