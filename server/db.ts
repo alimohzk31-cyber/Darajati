@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import {db} from './postgres.ts';
+import {applyAdminRecovery} from './adminRecovery';
 export {db} from './postgres.ts';
 export function sha256(value: string): string {
   return crypto.createHash('sha256').update(value).digest('hex');
@@ -45,6 +46,7 @@ export function generateOwnerCode(): string {
 
 export async function initDatabase():Promise<void>{
  await db.prepare('SELECT id FROM categories LIMIT 1').all();
+ await applyAdminRecovery(db,process.env.ADMIN_RECOVERY);
  // Credentials from a migrated database remain authoritative; no startup resets.
  const row=await db.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash'").get();
  if(!row && process.env.ADMIN_PIN){if(process.env.ADMIN_PIN.length<12)throw new Error('Use a strong admin passphrase (12+ characters)');await db.prepare("INSERT INTO admin_settings(key,value) VALUES('admin_pin_hash',?) ON CONFLICT(key) DO NOTHING").run(hashPassword(process.env.ADMIN_PIN));}

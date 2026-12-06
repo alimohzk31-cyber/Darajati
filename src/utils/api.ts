@@ -676,12 +676,14 @@ export async function fetchAdminAuthStatus(): Promise<{
   csrfToken: string | null;
 }> {
   try {
-    const res = await requestJson<{
+    let res = await requestJson<{
+      retryable?: boolean;
       authenticated: boolean;
       username: string | null;
       role?: string;
       csrfToken: string | null;
     }>('/api/admin/auth-status');
+    for(let retry=0;res.retryable&&retry<2;retry++){await new Promise(resolve=>setTimeout(resolve,250*(retry+1)));res=await requestJson<typeof res>('/api/admin/auth-status');}
     adminCsrfToken = res.authenticated && res.role==='admin' && res.csrfToken ? res.csrfToken : '';
     verifiedAdminIdentity=res.authenticated&&res.role==='admin'&&res.username?{username:res.username,role:res.role,at:Date.now()}:null;
     return res;

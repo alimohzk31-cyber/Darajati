@@ -21,7 +21,8 @@
     "test:connectivity": "node scripts/test-connectivity.mjs",
     "test:security:controls": "node --require ./scripts/node-os-compat.cjs --import tsx scripts/test-security-controls.mjs",
     "test:security:api": "node --require ./.test-production/local-dns-fallback.cjs scripts/test-security-api.mjs after --existing",
-    "test:security:workflows": "node --require ./.test-production/local-dns-fallback.cjs scripts/test-security-workflows.mjs"
+    "test:security:workflows": "node --require ./.test-production/local-dns-fallback.cjs scripts/test-security-workflows.mjs",
+    "admin:recovery": "node scripts/admin-recovery.mjs"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

@@ -226,6 +226,18 @@ export function AdminDashboard({
     verify();
   }, [onBackToApp]);
 
+  // Renew a remembered device when returning to the workspace, before user actions.
+  // This never replays a mutation or keeps hidden/offline sessions active.
+  useEffect(()=>{
+    let active=true;
+    const returned=()=>{
+      if(!navigator.onLine||document.hidden||getVerifiedAdminIdentity())return;
+      void fetchAdminAuthStatus().then(status=>{if(!active)return;if(status.authenticated&&status.role==='admin'&&status.username)setAdminUser(status.username);else{clearAdminCsrfToken();onBackToApp();}});
+    };
+    window.addEventListener('focus',returned);window.addEventListener('online',returned);document.addEventListener('visibilitychange',returned);
+    return()=>{active=false;window.removeEventListener('focus',returned);window.removeEventListener('online',returned);document.removeEventListener('visibilitychange',returned);};
+  },[onBackToApp]);
+
   const loadedResources=useRef(new Map<string,string>());
   const resourceVersions=useRef(new Map<string,number>());
   const invalidateListingReads=()=>{for(const group of ['listings','overview']){resourceVersions.current.set(group,(resourceVersions.current.get(group)||0)+1);loadedResources.current.delete(group);}};

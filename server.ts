@@ -1,6 +1,7 @@
 ﻿import {createExperienceRouter} from './server/experience.ts';
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
 import {createNotificationService} from './server/notifications.ts';
+import {rememberAdminDevice,restoreAdminDevice,revokeAdminDevice,revokeAllAdminDevices,rememberedDeviceLifetime} from './server/adminDevices';
 import {isReservedSearchText} from './shared/privateSearchEntry.ts';
 import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
 import {validateUploadedVideo} from './server/videoInspector.ts';
@@ -38,6 +39,7 @@ const VIDEOS_DIR = path.join(UPLOADS_ROOT, 'videos');
 fs.mkdirSync(IMAGES_DIR, { recursive: true, mode: 0o750 });
 fs.mkdirSync(VIDEOS_DIR, { recursive: true, mode: 0o750 });
 const ADMIN_COOKIE_NAME = 'darajati_admin_sid';
+const ADMIN_DEVICE_COOKIE_NAME='darajati_admin_device';
 const OWNER_COOKIE_NAME = 'darajati_owner_sid';
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000; // 15 minutes inactivity
 const MAX_SESSION_MS = 8 * 60 * 60 * 1000; // 8 hours absolute maximum
@@ -139,7 +141,7 @@ function setCookie(req: Request, res: Response, name: string, value: string, max
         'Path=/',
         'HttpOnly',
         `Max-Age=${Math.max(0, Math.floor(maxAgeSeconds))}`,
-        secure ? 'SameSite=None' : 'SameSite=Lax',
+        name===ADMIN_DEVICE_COOKIE_NAME?'SameSite=Strict':secure ? 'SameSite=None' : 'SameSite=Lax',
     ];
     if (secure)
         parts.push('Secure');
@@ -153,7 +155,7 @@ function clearCookie(req: Request, res: Response, name: string): void {
         'HttpOnly',
         'Max-Age=0',
         'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-        secure ? 'SameSite=None' : 'SameSite=Lax',
+        name===ADMIN_DEVICE_COOKIE_NAME?'SameSite=Strict':secure ? 'SameSite=None' : 'SameSite=Lax',
     ];
     if (secure)
         parts.push('Secure');
@@ -1249,18 +1251,16 @@ const PIN_WINDOW_MS = 15 * 60 * 1000;
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
-app.get('/api/admin/auth-status', asyncRoute(async (req, res) => {
-    const session = await getAdminSession(req, res, { touchActivity: false });
-    if (!session || session.role!=='admin') {
-        res.json({ authenticated: false, username: null, csrfToken: null });
-        return;
+app.get('/api/admin/auth-status',createRateLimit(60,60000), asyncRoute(async (req, res) => {
+    let session = await getAdminSession(req, res, { touchActivity: false });
+    if ((!session||session.role!=='admin')&&verifySameOrigin(req)&&req.get('X-Requested-With')==='Darajati-Client') {
+      const token=parseCookies(req)[ADMIN_DEVICE_COOKIE_NAME]||'';
+      const restored=await restoreAdminDevice(db,token,String(req.headers['user-agent']||''),getClientIp(req),MAX_SESSION_MS);
+      if(restored?.retryable){res.json({authenticated:false,username:null,csrfToken:null,retryable:true});return;}
+      if(restored&&!restored.retryable){setCookie(req,res,ADMIN_COOKIE_NAME,restored.sid,MAX_SESSION_MS/1000);setCookie(req,res,ADMIN_DEVICE_COOKIE_NAME,restored.token,restored.remainingMs/1000);session={username:'admin',role:'admin',csrfToken:restored.csrf,tokenHash:sha256(restored.sid)};}
     }
-    res.json({
-        authenticated: true,
-        username: session.username,
-        role: session.role,
-        csrfToken: session.csrfToken,
-    });
+    if (!session || session.role!=='admin') {res.json({ authenticated: false, username: null, csrfToken: null });return;}
+    res.json({authenticated:true,username:session.username,role:session.role,csrfToken:session.csrfToken});
 }));
 app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
     if (!verifySameOrigin(req)) {
@@ -1331,12 +1331,18 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
         return;
     }
     const sessionToken=generateToken(32),csrfToken=generateToken(32),expiresAt=now+MAX_SESSION_MS;
-    // All successful-login writes are one atomic query; no credential/session cache.
-    await db.prepare(`WITH cleared AS (DELETE FROM admin_auth_rate_limits WHERE client_key=?),
-      pruned AS (DELETE FROM admin_sessions WHERE expires_at<? OR last_activity_at<?),
-      created AS (INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES (?,'admin','admin',?,?,?,?,?) RETURNING token_hash)
-      INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) SELECT 'login_success','admin',?,'session','','' FROM created`).run(clientKey,now,now-IDLE_TIMEOUT_MS,sha256(sessionToken),csrfToken,now,expiresAt,clientKey,String(req.headers['user-agent']||'').slice(0,200),clientKey);
+    const remembered=await db.transaction(async tx=>{
+      const current=await tx.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash' FOR UPDATE").get();
+      if(current?.value!==customPinRow.value)return null;
+      await tx.prepare(`WITH cleared AS (DELETE FROM admin_auth_rate_limits WHERE client_key=?),
+        pruned AS (DELETE FROM admin_sessions WHERE expires_at<? OR last_activity_at<?),
+        created AS (INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES (?,'admin','admin',?,?,?,?,?) RETURNING token_hash)
+        INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) SELECT 'login_success','admin',?,'session','','' FROM created`).run(clientKey,now,now-IDLE_TIMEOUT_MS,sha256(sessionToken),csrfToken,now,expiresAt,clientKey,String(req.headers['user-agent']||'').slice(0,200),clientKey);
+      return rememberAdminDevice(tx,customPinRow.value,String(req.headers['user-agent']||''),parseCookies(req)[ADMIN_DEVICE_COOKIE_NAME]||'',sha256(sessionToken));
+    });
+    if(!remembered){res.status(401).json({error:'Authentication state changed; retry sign-in.'});return;}
     setCookie(req,res,ADMIN_COOKIE_NAME,sessionToken,Math.floor(MAX_SESSION_MS/1000));
+    setCookie(req,res,ADMIN_DEVICE_COOKIE_NAME,remembered,rememberedDeviceLifetime/1000);
     // Never expose sessionToken in response body; it resides strictly in HttpOnly cookie!
     res.json({
         authenticated: true,
@@ -1360,6 +1366,8 @@ app.post('/api/admin/logout', asyncRoute(async (req, res) => {
         await db.prepare(`DELETE FROM admin_sessions WHERE token_hash = ?`).run(session.tokenHash);
         await logAudit('logout', session.username, getClientIp(req), 'session', '');
     }
+    await revokeAdminDevice(db,parseCookies(req)[ADMIN_DEVICE_COOKIE_NAME]||'');
+    clearCookie(req,res,ADMIN_DEVICE_COOKIE_NAME);
     clearCookie(req, res, ADMIN_COOKIE_NAME);
     res.json({ ok: true });
 }));
@@ -1645,7 +1653,7 @@ app.get('/api/admin/audit-logs', asyncRoute(requireAdmin), asyncRoute(async (_re
 // Admin Settings
 app.get('/api/admin/settings', asyncRoute(requireAdmin), asyncRoute(async (_req, res) => {
     const rows = await db
-        .prepare(`SELECT key, value FROM admin_settings WHERE key NOT IN ('admin_pin_hash','experience_content_v1')`)
+        .prepare(`SELECT key, value FROM admin_settings WHERE key NOT IN ('admin_pin_hash','experience_content_v1','admin_device_tokens_v1','admin_recovery_applied_v1')`)
         .all() as Array<{
         key: string;
         value: string;
@@ -1684,17 +1692,16 @@ app.post('/api/admin/settings/pin', asyncRoute(requireAdmin), asyncRoute(async (
         res.status(400).json({ error: 'يجب أن يتكون الرمز أو عبارة المرور الجديدة من 12 إلى 128 خانة.' });
         return;
     }
-    const newHash = hashPassword(newPin);
-    await db.prepare(`INSERT INTO admin_settings (key, value, updated_at) VALUES ('admin_pin_hash', ?, datetime('now'))
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`).run(newHash);
-    // Invalidate ALL previous admin sessions and rotate to a fresh session for current admin
-    await db.prepare(`DELETE FROM admin_sessions`).run();
-    const now = Date.now();
-    const nextSessionToken = generateToken(32);
-    const nextCsrfToken = generateToken(32);
-    await db.prepare(`INSERT INTO admin_sessions (token_hash, username, role, csrf_token, last_activity_at, expires_at, ip_address, user_agent)
-     VALUES (?, 'admin', 'admin', ?, ?, ?, ?, ?)`).run(sha256(nextSessionToken), nextCsrfToken, now, now + MAX_SESSION_MS, getClientIp(req), String(req.headers['user-agent'] || '').slice(0, 200));
-    setCookie(req, res, ADMIN_COOKIE_NAME, nextSessionToken, Math.floor(MAX_SESSION_MS / 1000));
+    const newHash=hashPassword(newPin),now=Date.now(),nextSessionToken=generateToken(32),nextCsrfToken=generateToken(32);
+    const remembered=await db.transaction(async tx=>{
+      const current=await tx.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash' FOR UPDATE").get();if(current?.value!==pinRow.value)return null;
+      await tx.prepare("UPDATE admin_settings SET value=?,updated_at=datetime('now') WHERE key='admin_pin_hash'").run(newHash);
+      await tx.prepare('DELETE FROM admin_sessions').run();await revokeAllAdminDevices(tx);
+      await tx.prepare("INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES(?,'admin','admin',?,?,?,?,?)").run(sha256(nextSessionToken),nextCsrfToken,now,now+MAX_SESSION_MS,getClientIp(req),String(req.headers['user-agent']||'').slice(0,200));
+      return rememberAdminDevice(tx,newHash,String(req.headers['user-agent']||''),'',sha256(nextSessionToken));
+    });
+    if(!remembered){res.status(409).json({error:'Authentication state changed; retry.'});return;}
+    setCookie(req,res,ADMIN_COOKIE_NAME,nextSessionToken,MAX_SESSION_MS/1000);setCookie(req,res,ADMIN_DEVICE_COOKIE_NAME,remembered,rememberedDeviceLifetime/1000);
     await logAudit('pin_changed', 'admin', getClientIp(req), 'settings', '', 'تم تغيير رمز الإدارة وإبطال جميع الجلسات السابقة');
     res.json({ ok: true, csrfToken: nextCsrfToken });
 }));
