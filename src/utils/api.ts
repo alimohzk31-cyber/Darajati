@@ -682,10 +682,11 @@ export async function fetchAdminAuthStatus(): Promise<{
       role?: string;
       csrfToken: string | null;
     }>('/api/admin/auth-status');
-    adminCsrfToken = res.authenticated && res.csrfToken ? res.csrfToken : '';
-    verifiedAdminIdentity=res.authenticated&&res.username?{username:res.username,role:res.role||'admin',at:Date.now()}:null;
+    adminCsrfToken = res.authenticated && res.role==='admin' && res.csrfToken ? res.csrfToken : '';
+    verifiedAdminIdentity=res.authenticated&&res.role==='admin'&&res.username?{username:res.username,role:res.role,at:Date.now()}:null;
     return res;
   } catch {
+    verifiedAdminIdentity=null;
     adminCsrfToken = '';
     return { authenticated: false, username: null, csrfToken: null };
   }
@@ -707,7 +708,7 @@ export async function verifyAdminPinApi(pin: string): Promise<{
     body: JSON.stringify({ pin }),
   });
   adminCsrfToken = res.csrfToken || '';
-  verifiedAdminIdentity=res.authenticated?{username:res.username,role:res.role,at:Date.now()}:null;
+  verifiedAdminIdentity=res.authenticated&&res.role==='admin'?{username:res.username,role:res.role,at:Date.now()}:null;
   return {
     authenticated: res.authenticated,
     username: res.username,

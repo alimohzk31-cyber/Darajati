@@ -2,11 +2,11 @@ import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Download, X } from 'lucide-react';
 import {getInstallation,subscribeInstallation,requestInstallation} from '../utils/installation';
 
-export function PWAInstallButton({appearance='button',label='تثبيت التطبيق'}:{appearance?:'button'|'link';label?:string}={}) {
+export function PWAInstallButton({appearance='button',label='تثبيت التطبيق'}:{appearance?:'button'|'link'|'compact';label?:string}={}) {
   const {installed:isInstalled,prompt:deferredPrompt,checking}=useSyncExternalStore(subscribeInstallation,getInstallation);
   const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   const manualIOSInstall=isIOS&&window.isSecureContext&&/safari/i.test(navigator.userAgent)&&!/crios|fxios|edgios|opios/i.test(navigator.userAgent);
-  const buttonClass=appearance==='link'?'lab-install-link':'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-orange-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer';
+  const buttonClass=appearance==='link'?'lab-install-link':appearance==='compact'?'lab-install-compact':'shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-orange-200 hover:border-[#F96B11] text-[#0D2545] text-xs font-bold shadow-2xs transition-colors cursor-pointer';
   const [showIOSGuide,setShowIOSGuide]=useState(false);
   useEffect(()=>{if(isInstalled)setShowIOSGuide(false);},[isInstalled]);
   if(isInstalled||checking)return null;

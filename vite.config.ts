@@ -20,6 +20,7 @@ export default defineConfig(({command, mode}) => {
     define:{__DARAJATI_BUILD__:JSON.stringify(buildId)},
     base,
     plugins: [
+      {name:'app-release-metadata',apply:'build',generateBundle(){this.emitFile({type:'asset',fileName:'app-release.json',source:JSON.stringify({build:buildId,createdAt:new Date().toISOString()})});}},
       react(),
       tailwindcss(),
       VitePWA({

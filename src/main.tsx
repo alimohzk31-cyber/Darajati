@@ -7,6 +7,7 @@ import {watchApplicationUpdates} from './utils/appUpdate';
 import { initializeOfflineStore, purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 
 initializeTheme();
+if(import.meta.env.VITE_READ_ONLY_PREVIEW==='true')await (await import('./utils/prepareReadOnlyPreview')).prepareReadOnlyPreview();
 watchApplicationUpdates();
 // Purge any legacy or accidental admin / pending / rejected offline caches immediately
 await initializeOfflineStore();

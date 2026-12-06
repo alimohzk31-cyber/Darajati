@@ -210,7 +210,7 @@ export function AdminDashboard({
     const verify = async () => {
       try {
         const status = await fetchAdminAuthStatus();
-        if (status.authenticated && status.username) {
+        if (status.authenticated && status.role==='admin' && status.username) {
           setAdminUser(status.username);
         } else {
           clearAdminCsrfToken();

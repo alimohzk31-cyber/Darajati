@@ -1,5 +1,6 @@
 ﻿import {createExperienceRouter} from './server/experience.ts';
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
+import {createNotificationService} from './server/notifications.ts';
 import {isReservedSearchText} from './shared/privateSearchEntry.ts';
 import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
 import {validateUploadedVideo} from './server/videoInspector.ts';
@@ -1238,6 +1239,9 @@ app.post('/api/analytics/visit', asyncRoute(async (req, res) => {
     res.json({ counted: info.changes > 0 });
 }));
 app.use('/api',createExperienceRouter({database:db,requireAdmin:asyncRoute(requireAdmin),getSession:(req,res)=>getAdminSession(req,res,{touchActivity:false}),sameOrigin:verifySameOrigin,ownerToken:(req,res,create)=>{const existing=parseCookies(req)[OWNER_COOKIE_NAME]||'';return create?getOrCreateOwnerMediaCookie(req,res):/^[a-f0-9]{32,128}$/.test(existing)?existing:'';}}));
+const notificationService=createNotificationService({database:db,sameOrigin:verifySameOrigin,owner:(req,res,create)=>{const existing=parseCookies(req)[OWNER_COOKIE_NAME]||'';return create?getOrCreateOwnerMediaCookie(req,res):/^[a-f0-9]{32,128}$/.test(existing)?existing:'';}});
+app.use('/api',notificationService.router);
+notificationService.start();
 
 // ================= ADMIN AUTH & HARDENED MANAGEMENT =================
 const PIN_MAX_ATTEMPTS = 5;
@@ -1247,7 +1251,7 @@ function sleep(ms: number): Promise<void> {
 }
 app.get('/api/admin/auth-status', asyncRoute(async (req, res) => {
     const session = await getAdminSession(req, res, { touchActivity: false });
-    if (!session) {
+    if (!session || session.role!=='admin') {
         res.json({ authenticated: false, username: null, csrfToken: null });
         return;
     }
@@ -1899,7 +1903,7 @@ async function startServer() {
             throw new Error('Run npm run build first.');
         app.use(express.static(distDir,{setHeaders(res,file){
             if(file.includes(path.sep+'assets'+path.sep)&&/-[A-Za-z0-9_-]{8,}\.(?:js|css)$/.test(path.basename(file)))res.setHeader('Cache-Control','public, max-age=31536000, immutable');
-            if(file.endsWith('sw.js')||file.endsWith('manifest.webmanifest')||file.endsWith('index.html'))res.setHeader('Cache-Control','no-cache, max-age=0, must-revalidate');
+            if(file.endsWith('sw.js')||file.endsWith('manifest.webmanifest')||file.endsWith('index.html')||file.endsWith('app-release.json'))res.setHeader('Cache-Control','no-cache, max-age=0, must-revalidate');
             if(file.endsWith('sw.js'))res.setHeader('Service-Worker-Allowed','/');
         }}));
         app.get('*', (_req, res) => {

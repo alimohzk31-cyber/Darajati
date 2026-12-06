@@ -7,10 +7,12 @@ export function HeroSlider({
   slides,
   onSlideClick,
   pauseMedia = false,
+  captions,
 }: {
   slides: SliderItem[];
   onSlideClick?: (slide: SliderItem) => void;
   pauseMedia?: boolean;
+  captions?:string[];
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
@@ -23,6 +25,8 @@ export function HeroSlider({
   const [visible,setVisible]=useState(()=>!document.hidden);
   const [inView,setInView]=useState(true);
   const [loadedUrl, setLoadedUrl] = useState('');
+  const [mediaRetry,setMediaRetry]=useState(0);
+  useEffect(()=>{const retry=()=>setMediaRetry(value=>value+1);window.addEventListener('online',retry);return()=>window.removeEventListener('online',retry);},[]);
   const currentUrl = slides[activeIndex]?.image_url;
   const activeImage = useRef<HTMLImageElement>(null);
   useEffect(() => {
@@ -121,15 +125,16 @@ export function HeroSlider({
           >
             {(idx===activeIndex || (preloadNext && idx===(activeIndex+1)%count) ||
               (isDragging && idx===(activeIndex-1+count)%count)) && <img
-              src={pauseMedia ? undefined : slide.image_url}
+              key={`${slide.id}:${mediaRetry}`}
+              src={slide.image_url}
               ref={idx === activeIndex ? activeImage : undefined}
-              alt={slide.subtitle || slide.title}
+              alt={captions?.[idx] || slide.subtitle || slide.title}
               width={1200} height={400}
               loading={idx===activeIndex?'eager':'lazy'}
               decoding="async"
               fetchPriority={idx===activeIndex?'high':'low'}
               draggable={false}
-              onLoad={() => { if (idx === activeIndex) setLoadedUrl(slide.image_url); }}
+              onLoad={event => { event.currentTarget.style.visibility='';if (idx === activeIndex) setLoadedUrl(slide.image_url); }}
               onError={event=>{const image=event.currentTarget;const fallback=slides[0]?.image_url;if(fallback && !image.src.endsWith(fallback)){image.src=fallback;}else{image.style.visibility='hidden';}}}
               className="w-full h-full object-cover object-center pointer-events-none"
             />}
@@ -139,11 +144,11 @@ export function HeroSlider({
               className="reference-slider__scrim absolute inset-0"
             />
             <div className="reference-slider__copy absolute inset-y-0 right-0 flex flex-col justify-center text-white">
-              <h2 title={slide.title}>
-                {slide.title}
+              <h2 title={captions?.[idx] || slide.title}>
+                {captions?.[idx] || slide.title}
               </h2>
               {/* Signature orange curved underline matching reference */}
-              <svg
+              {!captions&&<svg
                 viewBox="0 0 160 12"
                 className="reference-slider__underline"
                 fill="none"
@@ -155,8 +160,8 @@ export function HeroSlider({
                   strokeWidth="4"
                   strokeLinecap="round"
                 />
-              </svg>
-              {slide.subtitle && (
+              </svg>}
+              {!captions&&slide.subtitle && (
                 <p title={slide.subtitle}>
                   {slide.subtitle}
                 </p>

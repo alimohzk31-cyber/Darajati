@@ -7,7 +7,7 @@ import {createRateLimit} from './security';
 
 type Section='news'|'community'|'trips';
 type Status='pending'|'approved'|'rejected';
-interface Entry {id:string;section:Section;title:string;body:string;location:string;date:string;createdAt:string;owner:string;status:Status;participants:string[];}
+interface Entry {id:string;section:Section;title:string;body:string;location:string;date:string;createdAt:string;approvedAt?:string;owner:string;status:Status;participants:string[];}
 interface Store {entries:Entry[];}
 interface Options {database:typeof productionDb;requireAdmin:RequestHandler;getSession:(req:Request,res:Response)=>Promise<{role:string;username:string}|null>;ownerToken:(req:Request,res:Response,create:boolean)=>string;sameOrigin:(req:Request)=>boolean;}
 const KEY='experience_content_v1';
@@ -62,7 +62,7 @@ export function createExperienceRouter(options:Options){
  }));
  router.patch('/admin/experience/:id',asyncRoute(async(req,res)=>{
   const status=req.body.status as Status;if(!['approved','rejected'].includes(status)){res.sendStatus(400);return;}
-  const result=await edit(async(store,tx)=>{const row=store.entries.find(r=>r.id===req.params.id);if(!row)return null;row.status=status;await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_'+status,(req as any).adminUsername||'admin',req.ip||'','experience',row.id,row.section);return visible(row,'');});if(!result){res.sendStatus(404);return;}res.json(result);
+  const result=await edit(async(store,tx)=>{const row=store.entries.find(r=>r.id===req.params.id);if(!row)return null;if(status==='approved'&&row.status!=='approved')row.approvedAt=new Date().toISOString();row.status=status;await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_'+status,(req as any).adminUsername||'admin',req.ip||'','experience',row.id,row.section);return visible(row,'');});if(!result){res.sendStatus(404);return;}res.json(result);
  }));
  return router;
 }

@@ -4,6 +4,7 @@ import {createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
 import {NavigationRoute,registerRoute} from 'workbox-routing';
 import {CacheFirst,NetworkOnly,StaleWhileRevalidate} from 'workbox-strategies';
 import {ExpirationPlugin} from 'workbox-expiration';
+import {safeNotificationPath} from '../shared/notifications';
 declare let self:ServiceWorkerGlobalScope & {__WB_MANIFEST:Array<{url:string;revision:string|null}>};
 const base=import.meta.env.BASE_URL;
 const cacheName='darajati-public-media-v2';
@@ -77,3 +78,22 @@ registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.locatio
 registerRoute(({url})=>['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname),new CacheFirst({cacheName:'darajati-fonts-v2',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400})]}));
 self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();if(event.data?.type==='VERSION')event.ports[0]?.postMessage({build,version:build});if(event.data?.type==='CLEAN_SHELLS')event.waitUntil(cleanShells());});
 // No POST/PATCH/DELETE route, background sync, retry queue, admin cache, or video cache exists.
+async function notificationHistory(){return new Promise<IDBDatabase>((resolve,reject)=>{const request=indexedDB.open('darajati-push-history-v1',1);request.onupgradeneeded=()=>request.result.createObjectStore('meta');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
+let pushDelivery=Promise.resolve();
+self.addEventListener('push',event=>{pushDelivery=pushDelivery.catch(()=>{}).then(async()=>{
+ let payload:any;try{payload=event.data?.json();}catch{}
+ const url=safeNotificationPath(payload?.url)||'/',id=typeof payload?.id==='string'?payload.id.slice(0,160):'darajati-update';
+ const title=typeof payload?.title==='string'?payload.title.slice(0,150):'جديد دراجتي';
+ const body=typeof payload?.body==='string'?payload.body.slice(0,200):'افتح دراجتي لمشاهدة الجديد.';
+ // Serialize deliveries and persist successful displays across worker restarts.
+ let db:IDBDatabase|undefined,shown:string[]=[];
+ try{db=await notificationHistory();shown=await new Promise(resolve=>{const r=db!.transaction('meta').objectStore('meta').get('shown');r.onsuccess=()=>resolve(Array.isArray(r.result)?r.result:[]);r.onerror=()=>resolve([]);});if(shown.includes(id)){db.close();return;}}catch{}
+ await self.registration.showNotification(title,{body,icon:`${base}pwa-192x192.png`,badge:`${base}pwa-192x192.png`,tag:id,data:{url,id}});
+ if(db){await new Promise<void>(resolve=>{const t=db!.transaction('meta','readwrite');t.objectStore('meta').put([...new Set([...shown,id])].slice(-200),'shown');t.oncomplete=()=>resolve();t.onerror=()=>resolve();});db.close();}
+ const clients=await self.clients.matchAll({type:'window'});clients.forEach(client=>client.postMessage({type:'NOTIFICATIONS_CHANGED'}));
+});event.waitUntil(pushDelivery);});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{
+ const path=safeNotificationPath(event.notification.data?.url)||'/',url=new URL(`${base}${path.replace(/^\//,'')}`,self.location.origin).href;
+ const windows=await self.clients.matchAll({type:'window'}),existing=windows.find(client=>client.url===url);
+ if(existing)await existing.focus();else await self.clients.openWindow(url);
+})());});
