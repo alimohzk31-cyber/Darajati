@@ -1,25 +1,36 @@
-// Replace only an obsolete application document, never user storage or a draft.
-export function watchApplicationUpdates(){
- if(!('serviceWorker' in navigator))return;
- let controlled=Boolean(navigator.serviceWorker.controller),pending=true,checking=false;
- const entry=document.querySelector<HTMLScriptElement>('script[type="module"][src]')?.getAttribute('src');
- const safe=()=>navigator.onLine&&document.visibilityState==='visible'&&!document.querySelector('form,[aria-modal="true"],.admin-workspace,.voice-search-button[aria-pressed="true"]')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'');
+﻿export function watchApplicationUpdates(){
+ if(!('serviceWorker' in navigator)||import.meta.env.DEV)return;
+ let checking=false,reloading=false,lastReload='',lastClean=0;
+ try{lastReload=sessionStorage.getItem('darajati-update-reloaded')||'';}catch{}
+ const safe=()=>navigator.onLine&&document.visibilityState==='visible'&&!document.querySelector('form,[aria-modal="true"],.admin-workspace,.voice-search-button[aria-pressed="true"],[aria-busy="true"]')&&!['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName||'');
  const check=async()=>{
-  if(!pending||checking||!entry||!safe())return;
+  const worker=navigator.serviceWorker.controller;
+  if(!worker||checking||reloading||!safe())return;
   checking=true;
   try{
-   const response=await fetch(`${import.meta.env.BASE_URL}index.html`,{cache:'no-store'});
-   if(!response.ok)return;
-   const html=await response.text();const next=new DOMParser().parseFromString(html,'text/html').querySelector('script[type="module"][src]')?.getAttribute('src');
-   if(next&&next!==entry&&safe()){pending=false;window.location.reload();}
-   else if(next===entry)pending=false;
-  }catch{/* Offline keeps the current application and all saved data. */}
-  finally{checking=false;}
+   const next=await new Promise<string|undefined>(resolve=>{
+    const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(undefined);},2000);
+    channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.build);};
+    worker.postMessage({type:'VERSION'},[channel.port2]);
+   });
+   if(next&&next!==__DARAJATI_BUILD__&&next!==lastReload&&safe()){
+    reloading=true;try{sessionStorage.setItem('darajati-update-reloaded',next);}catch{}
+    window.location.reload();
+   }else if(next===__DARAJATI_BUILD__){
+    if(lastReload){lastReload='';try{sessionStorage.removeItem('darajati-update-reloaded');}catch{}}
+    if(Date.now()-lastClean>60000){lastClean=Date.now();worker.postMessage({type:'CLEAN_SHELLS'});}
+   }
+  }finally{checking=false;}
  };
- navigator.serviceWorker.addEventListener('controllerchange',()=>{if(controlled){pending=true;void check();}controlled=true;});
+ navigator.serviceWorker.addEventListener('message',event=>{
+  if(event.data?.type==='DOCUMENT_BUILD')event.ports[0]?.postMessage({build:__DARAJATI_BUILD__});
+ });
+ navigator.serviceWorker.addEventListener('controllerchange',()=>void check());
  document.addEventListener('focusout',()=>window.setTimeout(check,250));
- document.addEventListener('visibilitychange',check);window.addEventListener('online',check);
- // Also check an already-controlled document: activation may precede this listener.
+ document.addEventListener('visibilitychange',()=>void check());
+ window.addEventListener('online',()=>void check());window.addEventListener('focus',()=>void check());
  window.setTimeout(check,0);
+ // A just-reloaded client can briefly remain in clients.matchAll; retry cleanup once.
+ window.setTimeout(()=>navigator.serviceWorker.controller?.postMessage({type:'CLEAN_SHELLS'}),5000);
  window.setInterval(check,10000);
 }

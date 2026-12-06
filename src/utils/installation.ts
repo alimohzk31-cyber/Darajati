@@ -14,8 +14,9 @@ export function installedLaunch(){
 }
 let confirmed=installedLaunch(),related=false,accepted=false;
 if(confirmed)write(installedKey,'1');
-let snapshot={installed:confirmed||read(installedKey)==='1',prompt:null as InstallPrompt|null,checking:true};
-function publish(){snapshot={...snapshot,installed:confirmed||related||accepted||read(installedKey)==='1'};if(snapshot.installed)snapshot.prompt=null;listeners.forEach(fn=>fn());}
+// Persisted hints are never evidence that an app is currently installed.
+let snapshot={installed:confirmed,prompt:null as InstallPrompt|null,checking:true};
+function publish(){snapshot={...snapshot,installed:confirmed||related||accepted};if(snapshot.installed)snapshot.prompt=null;listeners.forEach(fn=>fn());}
 function confirm(){confirmed=true;write(installedKey,'1');write(dismissedKey,null);publish();}
 let relatedCheck:Promise<void>|undefined;
 function checkRelated(){
@@ -47,7 +48,7 @@ window.addEventListener('appinstalled',confirm);
 const refresh=()=>{if(installedLaunch())confirm();void checkRelated();};
 modes.forEach(mode=>matchMedia(`(display-mode: ${mode})`).addEventListener('change',refresh));
 window.addEventListener('pageshow',refresh);window.addEventListener('focus',refresh);
-window.addEventListener('storage',event=>{if(event.key===installedKey||event.key===dismissedKey)publish();});
+window.addEventListener('storage',event=>{if(event.key===installedKey)refresh();else if(event.key===dismissedKey)publish();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
 void checkRelated();
 export const subscribeInstallation=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};};

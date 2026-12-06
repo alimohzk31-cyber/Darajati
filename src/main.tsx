@@ -17,14 +17,15 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`,{scope:import.meta.env.BASE_URL,updateViaCache:'none'}).then(registration=>{
       purgeAdminAndSensitiveOfflineCaches();
       if(!registration)return;
-      let lastCheck=0;
+      let lastCheck=0,inFlight=false,retry=0;
       const check=()=>{
-        if(!navigator.onLine||document.visibilityState==='hidden'||Date.now()-lastCheck<60000)return;
-        lastCheck=Date.now();void registration.update().catch(()=>{});
+        if(inFlight||!navigator.onLine||document.visibilityState==='hidden')return;
+        if(Date.now()-lastCheck<5000){if(!retry)retry=window.setTimeout(()=>{retry=0;check();},5000);return;}
+        lastCheck=Date.now();inFlight=true;void registration.update().catch(()=>{}).finally(()=>{inFlight=false;});
       };
       window.addEventListener('online',check);window.addEventListener('focus',check);
       document.addEventListener('visibilitychange',check);
-      window.setInterval(check,60*60*1000);check();
+      window.setInterval(check,15*60*1000);check();
   }).catch(()=>{/* An offline launch keeps the existing worker and data. */});
   };
   if(navigator.serviceWorker.controller)window.setTimeout(register,1500);

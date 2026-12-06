@@ -2,6 +2,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
+import {randomUUID} from 'node:crypto';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
@@ -14,7 +15,9 @@ export default defineConfig(({command, mode}) => {
   const base = isDocsBuild ? '/Darajati/' : '/';
   const outDir = isDocsBuild ? 'docs' : 'dist';
   const iconVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+  const buildId=randomUUID();
   return {
+    define:{__DARAJATI_BUILD__:JSON.stringify(buildId)},
     base,
     plugins: [
       react(),

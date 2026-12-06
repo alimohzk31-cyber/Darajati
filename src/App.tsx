@@ -1,4 +1,4 @@
-import {HomeExperience,ExperiencePanels,openExperiencePanel} from './components/HomeExperience';
+﻿import {HomeExperience,ExperiencePanels} from './components/HomeExperience';
 import {SearchResults} from './components/SearchResults';
 import {isAdminEntryText,isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
@@ -834,7 +834,7 @@ export default function App() {
         </div>
       )}
 
-      {route.type==='tab'&&route.tab==='home'&&<HomeExperience searchActive={searchActive} suspendMedia={adminPinOpen} sliders={sliders} categories={categories} onCategory={openCategoryDetail} onBrowse={navigateCategories} onSwap={()=>{navigateHome();setSearchInput('تبديل');setDebouncedSearch('تبديل');}} search={
+      {route.type==='tab'&&route.tab==='home'&&<HomeExperience searchActive={searchActive} suspendMedia={adminPinOpen} sliders={sliders} categories={categories} onCategory={openCategoryDetail} search={
             <div ref={adminGateRef} className="relative z-30">
               <div className="relative">
               <button type="button" className="lab-search-submit" aria-label="تنفيذ البحث" onClick={()=>{if(!handleSearchInput(searchInput)&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());}}><Search/></button>
@@ -1323,7 +1323,7 @@ export default function App() {
         )}
 
         {favoritesOnly&&favorites.length===0&&<p className="text-center py-8">لم تضف إعلانات إلى المفضلة بعد. اضغط القلب لحفظ إعلان.</p>}
-        <button className="lab-install-link" onClick={()=>openExperiencePanel('install')}>تثبيت دراجتي على جهازك</button>
+        <PWAInstallButton appearance="link" label="تثبيت دراجتي على جهازك"/>
         {/* Quiet Footer */}
         <footer className="space-y-2">
           <div className="marketing-cover">

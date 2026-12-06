@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
-import {clientsClaim} from 'workbox-core';
-import {cleanupOutdatedCaches,createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
+import {clientsClaim,setCacheNameDetails} from 'workbox-core';
+import {createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
 import {NavigationRoute,registerRoute} from 'workbox-routing';
 import {CacheFirst,NetworkOnly,StaleWhileRevalidate} from 'workbox-strategies';
 import {ExpirationPlugin} from 'workbox-expiration';
@@ -9,9 +9,37 @@ const base=import.meta.env.BASE_URL;
 const cacheName='darajati-public-media-v2';
 const maxBytes=60*1024*1024,maxEntries=100,maxImageBytes=5*1024*1024;
 let writes=Promise.resolve();
-self.skipWaiting();clientsClaim();cleanupOutdatedCaches();
+const build=__DARAJATI_BUILD__;
+setCacheNameDetails({prefix:'darajati',suffix:build});
+self.skipWaiting();clientsClaim();
+async function cleanShells(){
+ if(self.registration.installing||self.registration.waiting)return;
+ const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+ const versions=await Promise.all(windows.map(client=>new Promise<string|null>(resolve=>{
+  const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(null);},1500);
+  channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(typeof e.data?.build==='string'?e.data.build:null);};
+  client.postMessage({type:'DOCUMENT_BUILD'},[channel.port2]);
+ })));
+ if(versions.some(v=>!v))return;
+ // A cleanup started by the outgoing worker must never delete an incoming shell.
+ const activeBuild=await new Promise<string|null>(resolve=>{
+  const active=self.registration.active;if(!active){resolve(null);return;}
+  const channel=new MessageChannel();const timer=setTimeout(()=>{channel.port1.close();resolve(null);},1500);
+  channel.port1.onmessage=e=>{clearTimeout(timer);channel.port1.close();resolve(e.data?.build||null);};
+  active.postMessage({type:'VERSION'},[channel.port2]);
+ });
+ if(activeBuild!==build||self.registration.installing||self.registration.waiting)return;
+ const keep=[build,...versions];
+ for(const name of await caches.keys()){
+  if(self.registration.installing||self.registration.waiting)return;
+  if(name.startsWith('darajati-precache-')&&!keep.some(id=>name.endsWith(id!)))await caches.delete(name);
+  if(name.startsWith('workbox-precache-')&&versions.every(v=>v===build))await caches.delete(name);
+ }
+}
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-public-images','darajati-static-images','darajati-dev-shell'].map(name=>caches.delete(name))));});
 precacheAndRoute(self.__WB_MANIFEST);
+// Lazy chunks requested by a still-open older document remain usable during update.
+registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&url.pathname.startsWith(`${base}assets/`)&&/\.(?:js|css)$/.test(url.pathname),async({request})=>(await caches.match(request))||fetch(request));
 // Policy URLs must render the public bilingual document, including in an installed PWA.
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}privacy.html`),{allowlist:[new RegExp(String.raw`^${base}(?:privacy|privacy-policy)(?:\.html)?/?(?:\?.*)?$`)]}));
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
@@ -47,5 +75,5 @@ registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.locatio
  return refresh;
 });
 registerRoute(({url})=>['fonts.googleapis.com','fonts.gstatic.com'].includes(url.hostname),new CacheFirst({cacheName:'darajati-fonts-v2',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400})]}));
-self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();if(event.data?.type==='VERSION')event.ports[0]?.postMessage({version:'darajati-bounded-v3'});});
+self.addEventListener('message',event=>{if(event.data?.type==='SKIP_WAITING')void self.skipWaiting();if(event.data?.type==='VERSION')event.ports[0]?.postMessage({build,version:build});if(event.data?.type==='CLEAN_SHELLS')event.waitUntil(cleanShells());});
 // No POST/PATCH/DELETE route, background sync, retry queue, admin cache, or video cache exists.
