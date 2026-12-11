@@ -54,6 +54,20 @@ app.use((req, res, next) => {
     }
     next();
 });
+// Keep the former public URL canonical while leaving the Railway alias's API
+// and health endpoints available to existing clients and platform probes.
+app.use((req, res, next) => {
+    if (
+        req.hostname.toLowerCase() === 'darajati-production.up.railway.app' &&
+        ['GET', 'HEAD'].includes(req.method) &&
+        req.get('accept')?.includes('text/html') &&
+        !req.path.startsWith('/api/')
+    ) {
+        res.redirect(308, `https://darajati.up.railway.app${req.originalUrl}`);
+        return;
+    }
+    next();
+});
 // Explicit allowlist; never combine credentials with a wildcard origin.
 app.use((req, res, next) => {
     const allowed = new Set([process.env.APP_URL, ...(process.env.CORS_ORIGINS || '').split(',')].filter(Boolean).map(s => {
