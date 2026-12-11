@@ -10,7 +10,10 @@ const listeners=new Set<()=>void>();
 const read=(key:string)=>{try{return localStorage.getItem(key);}catch{return null;}};
 const write=(key:string,value:string|null)=>{try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}catch{/* Storage may be unavailable in private mode. */}};
 export function installedLaunch(){
- return modes.some(mode=>matchMedia(`(display-mode: ${mode})`).matches)||(navigator as Navigator&{standalone?:boolean}).standalone===true||/DarajatiAndroid\/|;\s*wv[);]/i.test(navigator.userAgent);
+ // Generic Android WebViews are also used by Facebook/Instagram/TikTok and
+ // do not mean the PWA is installed. Only the native Darajati wrapper is a
+ // positive user-agent signal; installed PWAs use display-mode/standalone.
+ return modes.some(mode=>matchMedia(`(display-mode: ${mode})`).matches)||(navigator as Navigator&{standalone?:boolean}).standalone===true||/DarajatiAndroid\//i.test(navigator.userAgent);
 }
 let confirmed=installedLaunch(),related=false,accepted=false;
 if(confirmed)write(installedKey,'1');
