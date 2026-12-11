@@ -1,7 +1,7 @@
 import {authPromptText,authCheckingText,authHelpText,authSubmitText,searchSubmitText,searchPlaceholder} from './utils/adminEntryLabels';
 import {HomeExperience,ExperiencePanels} from './components/HomeExperience';
 import {SearchResults} from './components/SearchResults';
-import {isAdminEntryText,isReservedSearchText} from '../shared/privateSearchEntry';
+import {isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -129,7 +129,7 @@ export default function App() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
   const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=(text:string)=>{if(!handleSearchInput(text))setDebouncedSearch(isReservedSearchText(text)?'':text.trim());setIgnoredChips(current=>current.length?[]:current);};
+  const commitVoiceSearch=(text:string)=>{handleSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);};
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -301,25 +301,13 @@ export default function App() {
 
   // Inspect the original DOM value before debouncing, tokenization or synonyms.
   function handleSearchInput(raw:string):boolean {
-    if(isAdminEntryText(raw)){
-      if(!(route.type==='tab'&&route.tab==='home')){setSearchInput('');setDebouncedSearch('');return true;}
-      setSearchInput('');setDebouncedSearch('');
-      if(navigator.onLine&&!entryBusy.current){
-        setAdminPinOpen(true);setAdminPinValue('');setAdminPinError(null);
-        void loadAdminDashboard().catch(()=>{});void checkEntrySession();
-      }
-      return true;
-    }
     setSearchInput(raw);
     return false;
   }
 
   function handleSearchKeyDown(event:React.KeyboardEvent<HTMLInputElement>){
     if(event.key!=='Enter')return;
-    if(adminPinOpen){event.preventDefault();void submitPinForVerification(adminPinValue);return;}
-    const raw=event.currentTarget.value;
-    if(isAdminEntryText(raw)){event.preventDefault();handleSearchInput(raw);}
-    else if(!isReservedSearchText(raw))setDebouncedSearch(raw.trim());
+    setDebouncedSearch(event.currentTarget.value.trim());
   }
 
   // Debounce search query & reset ignored chips when user modifies query text.

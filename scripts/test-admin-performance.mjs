@@ -10,15 +10,15 @@ try{for(const slow of [false,true]){
  const reads=[],errors=[];let authAt=0;page.on('pageerror',error=>errors.push(error.message));
  await context.route('**/api/admin/**',async route=>{
   const p=new URL(route.request().url()).pathname;reads.push(p);
-  if(p.endsWith('verify-pin')){await route.fulfill({json:{authenticated:true,username:'admin',role:'admin',csrfToken:'qa-performance-csrf'}});authAt=Date.now();return;}
-  if(p.endsWith('auth-status'))return route.fulfill({json:{authenticated:false,username:null,csrfToken:null}});
+  if(p.endsWith('verify-pin'))return route.fulfill({json:{authenticated:false}});
+  if(p.endsWith('auth-status')){authAt=Date.now();return route.fulfill({json:{authenticated:true,username:'admin',role:'admin',csrfToken:'qa-performance-csrf'}});}
   if(p.endsWith('overview')){await new Promise(r=>setTimeout(r,2500));return route.fulfill({json:{totalVisits:123,publishedListings:2,pendingListings:1,rejectedListings:0,totalCategories:6,openReports:0,unreadNotifications:0,activitySeries:[],categoryDistribution:[]}});}
   if(p.endsWith('settings'))return route.fulfill({json:{}});
   if(p.endsWith('synonyms'))return route.fulfill({json:{synonyms:[],knownBrands:[]}});
   return route.fulfill({json:[]});
  });
  await page.goto('http://localhost:3010');await enterSessionGate(page);
- await page.locator('input[type=password]').fill('QA-Performance-2026!');await page.getByPlaceholder('البحث في الإدارة').waitFor();const shellMs=Date.now()-authAt;assert.ok(authAt&&shellMs<1000,`Authenticated shell within one second: ${shellMs}ms`);
+ await page.getByPlaceholder('البحث في الإدارة').waitFor();const shellMs=Date.now()-authAt;assert.ok(authAt&&shellMs<1000,`Authenticated shell within one second: ${shellMs}ms`);
  assert.equal(reads.filter(p=>p.endsWith('auth-status')).length,1);assert.equal(reads.filter(p=>p.endsWith('overview')).length,1);assert.equal(reads.length,3);
  const menu=page.getByRole('button',{name:'فتح القائمة الجانبية',exact:true});await menu.click();await page.getByRole('button',{name:'المنشورات',exact:true}).last().click();
  await page.waitForTimeout(300);assert.equal(reads.filter(p=>p.endsWith('listings')).length,1);assert.ok(!reads.some(p=>/settings|synonyms|sliders|reports|audit-logs/.test(p)));
