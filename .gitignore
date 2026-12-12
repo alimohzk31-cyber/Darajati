@@ -16,6 +16,7 @@ private-archive/
 *.code-workspace
 release/
 .test-production/
+Darajati-Admin/
 dev-dist/
 github-pages/
 *.db
