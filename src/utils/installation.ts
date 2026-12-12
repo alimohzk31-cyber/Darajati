@@ -4,7 +4,7 @@ export interface InstallPrompt extends Event {
  userChoice:Promise<{outcome:'accepted'|'dismissed';platform:string}>;
 }
 type RelatedApp={platform?:string;id?:string;url?:string};
-const installedKey='darajati-install-confirmed-v1',dismissedKey='darajati-install-dismissed-until-v1';
+const installedKey='darajati-install-confirmed-v1';
 const modes=['standalone','fullscreen','minimal-ui','window-controls-overlay'];
 const listeners=new Set<()=>void>();
 const read=(key:string)=>{try{return localStorage.getItem(key);}catch{return null;}};
@@ -13,7 +13,6 @@ let promptOnExternalArrival=new URL(location.href).searchParams.get('darajati_in
 if(promptOnExternalArrival){
  const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('darajati_install');
  history.replaceState(history.state,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
- write(dismissedKey,null);
 }
 export function installedLaunch(){
  // Generic Android WebViews are also used by Facebook/Instagram/TikTok and
@@ -29,7 +28,7 @@ if(confirmed)write(installedKey,'1');
 // Persisted hints are never evidence that an app is currently installed.
 let snapshot={installed:confirmed,prompt:null as InstallPrompt|null,checking:true};
 function publish(){snapshot={...snapshot,installed:confirmed||related||accepted};if(snapshot.installed)snapshot.prompt=null;listeners.forEach(fn=>fn());}
-function confirm(){confirmed=true;write(installedKey,'1');write(dismissedKey,null);publish();}
+function confirm(){confirmed=true;write(installedKey,'1');publish();}
 let relatedCheck:Promise<void>|undefined;
 function checkRelated(){
  if(relatedCheck)return relatedCheck;
@@ -48,22 +47,20 @@ function checkRelated(){
 }
 window.addEventListener('beforeinstallprompt',event=>{
  event.preventDefault();
- void(async()=>{
-  await checkRelated();
-  if(installedLaunch()||related||accepted)return;
-  if(confirmed){confirmed=false;write(installedKey,null);}
-  // A fresh browser installability event can correct a stale hint after uninstall.
-  write(installedKey,null);
-  const mayShow=promptOnExternalArrival||Number(read(dismissedKey)||0)<=Date.now();
-  snapshot={...snapshot,prompt:mayShow?event as InstallPrompt:null};publish();
-  if(promptOnExternalArrival&&mayShow){promptOnExternalArrival=false;void requestInstallation().catch(()=>{});}
- })();
+ if(installedLaunch()||related||accepted)return;
+ if(confirmed){confirmed=false;write(installedKey,null);}
+ // Keep the native event synchronously. Waiting on related-app detection here
+ // creates a race where an early tap opens fallback guidance despite a prompt.
+ write(installedKey,null);
+ snapshot={...snapshot,prompt:event as InstallPrompt};publish();
+ void checkRelated();
+ if(promptOnExternalArrival){promptOnExternalArrival=false;void requestInstallation().catch(()=>{});}
 });
 window.addEventListener('appinstalled',confirm);
 const refresh=()=>{if(installedLaunch())confirm();void checkRelated();};
 modes.forEach(mode=>matchMedia(`(display-mode: ${mode})`).addEventListener('change',refresh));
 window.addEventListener('pageshow',refresh);window.addEventListener('focus',refresh);
-window.addEventListener('storage',event=>{if(event.key===installedKey)refresh();else if(event.key===dismissedKey)publish();});
+window.addEventListener('storage',event=>{if(event.key===installedKey)refresh();});
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
 void checkRelated();
 export const subscribeInstallation=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};};
@@ -74,7 +71,7 @@ export async function requestInstallation(){
  try{
   await prompt.prompt();const choice=await prompt.userChoice;
   if(choice.outcome==='accepted')accepted=true;
-  else write(dismissedKey,String(Date.now()+7*86400000));
+ // Leave repeat prompting to the browser's own install eligibility policy.
  }catch(error){
   // If Chrome required another tap, keep the captured prompt for the visible
   // install button so it can be retried inside a user gesture.

@@ -54,7 +54,10 @@ export function PWAInstallButton({ appearance = 'button', label = 'تثبيت ا
 
     // Embedded Android browsers should hand off directly to Chrome. The query
     // parameter makes Chrome request its native install prompt on arrival.
-    if (context.android && !context.androidChrome && (context.embeddedName || context.androidWebView)) {
+    // The native event is authoritative; when it is absent, Android's user
+    // agent may still identify an embedded browser as Chrome. Try the Chrome
+    // intent in the click itself before showing any fallback instructions.
+    if (context.android) {
       try {
         window.location.assign(context.chromeAndroid);
         showFallbackIfExternalOpenWasBlocked();
@@ -80,8 +83,8 @@ export function PWAInstallButton({ appearance = 'button', label = 'تثبيت ا
   };
 
   const title = context.embeddedName ? 'خطوة أخيرة لتثبيت دراجتي' : context.ios ? 'إضافة دراجتي إلى الشاشة الرئيسية' : 'تثبيت تطبيق دراجتي';
-  const instructions = context.android && !context.androidChrome
-    ? `تعذّر فتح Chrome تلقائياً. اضغط «فتح Chrome» أدناه، أو اختر «فتح في متصفح خارجي» من قائمة (⋯)${context.embeddedName ? ` في ${context.embeddedName}` : ''}.`
+  const instructions = context.android
+    ? `لم تظهر نافذة التثبيت ولم يفتح Chrome تلقائياً. جرّب «فتح Chrome»، أو اختر «فتح في متصفح خارجي» من قائمة (⋯)${context.embeddedName ? ` في ${context.embeddedName}` : ''}.`
     : context.embeddedName && context.ios
       ? `إذا لم يفتح Chrome، اختر «فتح في Safari» من قائمة ${context.embeddedName}، ثم اضغط مشاركة واختر «إضافة إلى الشاشة الرئيسية».`
       : context.ios
@@ -110,7 +113,7 @@ export function PWAInstallButton({ appearance = 'button', label = 'تثبيت ا
             <button type="button" onClick={() => setShowFallback(false)} aria-label="إغلاق" className="w-8 h-8 rounded-full hover:bg-slate-100 flex items-center justify-center cursor-pointer"><X className="w-4 h-4 text-slate-500" /></button>
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">{instructions}</p>
-          {context.android && !context.androidChrome && <button type="button" onClick={retryExternal} className="w-full h-10 rounded-xl bg-[#0D2545] text-white text-xs font-bold cursor-pointer">فتح Chrome</button>}
+          {context.android && <button type="button" onClick={retryExternal} className="w-full h-10 rounded-xl bg-[#0D2545] text-white text-xs font-bold cursor-pointer">فتح Chrome</button>}
           {context.ios && !context.safari && <button type="button" onClick={retryExternal} className="w-full h-10 rounded-xl bg-[#0D2545] text-white text-xs font-bold cursor-pointer">محاولة فتح Chrome</button>}
           {deferredPrompt && <button type="button" onClick={() => void requestInstallation().then(() => { if (getInstallation().installed) setShowFallback(false); }).catch(() => {})} className="w-full h-10 rounded-xl bg-[#0D2545] text-white text-xs font-bold cursor-pointer">إظهار نافذة التثبيت</button>}
           <button type="button" onClick={() => setShowFallback(false)} className="w-full h-8 rounded-xl text-slate-500 hover:bg-slate-50 text-xs font-bold cursor-pointer">حسناً</button>
