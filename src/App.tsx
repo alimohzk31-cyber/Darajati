@@ -46,10 +46,8 @@ import {
   getConnectivityMessage,
   getOwnerTokenForListing,
   getSavedGovernorate,
-  getSavedHideDemo,
   recordPublicVisitOncePerSession,
   setSavedGovernorate,
-  setSavedHideDemo,
   setServerConnectivityState,
   subscribeServerConnectivity,
   toggleFavoriteLocal,
@@ -139,7 +137,7 @@ export default function App() {
   const [sortBy, setSortBy] = useState<'newest' | 'price_asc' | 'price_desc'>(
     'newest'
   );
-  const [hideDemo, setHideDemo] = useState<boolean>(true);
+  const hideDemo = true;
   const [showFiltersPanel, setShowFiltersPanel] = useState(false);
 
   // Smart search feedback & live suggestions
@@ -325,10 +323,6 @@ export default function App() {
   const handleGovernorateChange = (gov: string) => {
     setGovernorate(gov);
     setSavedGovernorate(gov);
-  };
-
-  const handleHideDemoToggle = (next: boolean) => {
-    setHideDemo(next);
   };
 
   // Load categories & sliders
@@ -552,7 +546,6 @@ export default function App() {
     setFilterBrand('');
     setIgnoredChips([]);
     setSortBy('newest');
-    handleHideDemoToggle(false);
 
   };
 
@@ -564,8 +557,7 @@ export default function App() {
     Boolean(maxPrice) ||
     Boolean(filterCondition) ||
     Boolean(filterBrand) ||
-    sortBy !== 'newest' ||
-    hideDemo;
+    sortBy !== 'newest';
 
   // Auto-focus PIN input when opened & dismiss on outside click
   useEffect(() => {
@@ -1225,15 +1217,10 @@ export default function App() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-slate-600 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={hideDemo}
-                        onChange={(e) => handleHideDemoToggle(e.target.checked)}
-                        className="accent-[#F96B11] w-4 h-4"
-                      />
-                      <span>إخفاء البيانات التجريبية (عرض المنشورات الحقيقية فقط)</span>
-                    </label>
+                    <span className="inline-flex items-center gap-2 text-xs font-bold text-slate-600">
+                      <span className="w-4 h-4 rounded-full bg-emerald-100 text-emerald-700 inline-flex items-center justify-center" aria-hidden="true">✓</span>
+                      <span>تُعرض المنشورات الحقيقية فقط</span>
+                    </span>
 
                     {hasActiveFilters && (
                       <button

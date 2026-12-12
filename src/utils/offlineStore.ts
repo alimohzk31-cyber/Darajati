@@ -20,9 +20,22 @@ let memoryCache:PublicOfflineCache|null=null;
 const snapshotWrites=latestTask<PublicOfflineCache>(async snapshot=>{await persistSnapshot(snapshot);localStorage.removeItem(PUBLIC_OFFLINE_CACHE_KEY);});
 let imageWarmupTimer:ReturnType<typeof setTimeout>|undefined;
 let imageWarmupResume:(()=>void)|undefined;
+async function removeLegacyDemoImages(cache:PublicOfflineCache|null){
+ if(!cache||!Array.isArray(cache.listings))return;
+ const demoRows=cache.listings.filter(item=>item?.is_demo===true);if(!demoRows.length)return;
+ const retainedUrls=[
+  ...cache.listings.filter(item=>item&&item.is_demo!==true).flatMap(item=>Array.isArray(item.images)?item.images.map(image=>image.url):[]),
+  ...(Array.isArray(cache.categories)?cache.categories.map(category=>category.image_url):[]),
+  ...(Array.isArray(cache.sliders)?cache.sliders.filter(slider=>slider?.is_active!==false).map(slider=>slider.image_url):[]),
+ ].filter((url):url is string=>typeof url==='string'&&!!url);
+ const retainedPaths=new Set(retainedUrls.map(url=>{try{return new URL(url,location.origin).pathname;}catch{return '';}}).filter(Boolean));
+ const demoUrls=[...new Set(demoRows.flatMap(item=>Array.isArray(item.images)?item.images.map(image=>image.url):[]).filter((url):url is string=>typeof url==='string'&&!!url))]
+  .filter(url=>{try{return !retainedPaths.has(new URL(url,location.origin).pathname);}catch{return false;}});
+ if(demoUrls.length)try{await removeCachedImages(demoUrls);}catch{}
+}
 export async function initializeOfflineStore(){
  const saved=await readSnapshot();
- try{memoryCache=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;memoryCache=loadPublicOfflineCache();if(memoryCache)void snapshotWrites.push(memoryCache);}catch{memoryCache=null;}
+ try{const parsed=(saved||JSON.parse(localStorage.getItem(PUBLIC_OFFLINE_CACHE_KEY)||'null')) as PublicOfflineCache|null;await removeLegacyDemoImages(parsed);memoryCache=parsed;memoryCache=loadPublicOfflineCache();if(memoryCache)void snapshotWrites.push(memoryCache);}catch{memoryCache=null;}
 }
 export function lastOfflineUpdate(){return memoryCache?.savedAt||0;}
 export async function flushOfflineWrites(){await snapshotWrites.flush();}
@@ -57,7 +70,7 @@ function isPublicListingStatus(status: unknown): boolean {
 }
 
 function sanitizePublicListing(item: Listing): Listing | null {
-  if (!item || !isPublicListingStatus(item.status)) return null;
+  if (!item || !isPublicListingStatus(item.status) || item.is_demo === true) return null;
   return {
     service_details: item.service_details ? {service_type:String(item.service_details.service_type||''),workshop_address:String(item.service_details.workshop_address||''),working_hours:String(item.service_details.working_hours||'')} : null,
     id: Number(item.id),
@@ -93,12 +106,21 @@ export function loadPublicOfflineCache(): PublicOfflineCache | null {
   try {
     const parsed = memoryCache;
     if (!parsed || typeof parsed !== 'object') return null;
+    const storedListings = Array.isArray(parsed.listings) ? parsed.listings : [];
+    const demoRows = storedListings.filter((item: Listing) => item?.is_demo === true);
+    if (demoRows.length) {
+    }
     const listings = Array.isArray(parsed.listings)
       ? parsed.listings
           .map(sanitizePublicListing)
           .filter((x: Listing | null): x is Listing => x !== null)
       : [];
-    const categories = Array.isArray(parsed.categories) ? parsed.categories : [];
+    const demoCounts = new Map<number, number>();
+    for (const item of demoRows) demoCounts.set(Number(item.category_id), (demoCounts.get(Number(item.category_id)) || 0) + 1);
+    const categories = Array.isArray(parsed.categories) ? parsed.categories.map((category: Category) => {
+      const hidden = demoCounts.get(Number(category.id)) || 0;
+      return hidden ? { ...category, listings_count: Math.max(0, Number(category.listings_count) - hidden) } : category;
+    }) : [];
     const sliders = Array.isArray(parsed.sliders)
       ? parsed.sliders.filter((s: SliderItem) => s && s.is_active !== false)
       : [];

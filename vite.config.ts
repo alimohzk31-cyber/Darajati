@@ -67,6 +67,7 @@ export default defineConfig(({command, mode}) => {
           const srcAssets = path.resolve(__dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
+            const previewOnlyAssets = new Set(['hero_red_sportbike_1795186795990.jpg', 'hero_urban_commute_1795186796549.jpg', 'reference_hero_bikes.webp', 'sample_honda_red_1795186796623.jpg']);
             const copyDirectory = (source: string, destination: string) => {
               fs.mkdirSync(destination, { recursive: true });
               for (const entry of fs.readdirSync(source, { withFileTypes: true })) {
@@ -74,7 +75,7 @@ export default defineConfig(({command, mode}) => {
                 const destinationPath = path.join(destination, entry.name);
                 if (entry.isDirectory()) {
                   copyDirectory(sourcePath, destinationPath);
-                } else if (entry.isFile()) {
+                } else if (entry.isFile() && !previewOnlyAssets.has(entry.name)) {
                   fs.copyFileSync(sourcePath, destinationPath);
                 }
               }

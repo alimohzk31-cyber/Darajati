@@ -751,7 +751,7 @@ app.get('/api/categories', asyncRoute(async (_req, res) => {
     const rows = await db
         .prepare(`
       SELECT c.*,
-        (SELECT COUNT(*) FROM listings l WHERE l.category_id = c.id AND l.status IN ('approved', 'sold')) as listings_count
+        (SELECT COUNT(*) FROM listings l WHERE l.category_id = c.id AND l.status IN ('approved', 'sold') AND l.is_demo = 0) as listings_count
       FROM categories c
       ORDER BY c.sort_order ASC, c.id ASC
     `)
@@ -790,7 +790,7 @@ app.get('/api/search', asyncRoute(async (req, res) => {
     const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : null;
     const rawSort = String(req.query.sort || 'newest');
     const sort = (['newest', 'price_asc', 'price_desc'].includes(rawSort) ? rawSort : 'newest') as 'newest' | 'price_asc' | 'price_desc';
-    const hideDemo = req.query.hideDemo === '1' || req.query.hideDemo === 'true';
+    const hideDemo = true;
     const conditionFilter = req.query.condition === 'new' || req.query.condition === 'used' ? req.query.condition : null;
     const brandFilter = String(req.query.brand || '').trim().slice(0, 80);
     const ignoredChips = String(req.query.ignoredChips || '')
@@ -827,7 +827,7 @@ app.get('/api/listings', asyncRoute(async (req, res) => {
     const maxPrice = req.query.maxPrice ? Number(req.query.maxPrice) : null;
     const rawSort = String(req.query.sort || 'newest');
     const sort = (['newest', 'price_asc', 'price_desc'].includes(rawSort) ? rawSort : 'newest') as 'newest' | 'price_asc' | 'price_desc';
-    const hideDemo = req.query.hideDemo === '1' || req.query.hideDemo === 'true';
+    const hideDemo = true;
     const result = await runSmartSearch({ q, governorate, categoryId, minPrice, maxPrice, sort, hideDemo }, formatListingRow);
     res.json(result.items);
 }));
@@ -851,6 +851,10 @@ app.get('/api/listings/:id', asyncRoute(async (req, res) => {
         return;
     }
     const role = await verifyOwnerOrAdmin(req, res, row);
+    if (row.is_demo && role !== 'admin') {
+        res.status(404).json({ error: 'المنشور غير متاح.' });
+        return;
+    }
     if (row.status === 'pending' || row.status === 'rejected') {
         if (!role) {
             res.status(403).json({ error: 'هذا المنشور قيد المراجعة حالياً ولا يمكن عرضه للعامة بعد.' });
