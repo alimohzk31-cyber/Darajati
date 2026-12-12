@@ -102,9 +102,21 @@ app.post('/api/admin/settings/pin', createRateLimit(5, 15 * 60 * 1000));
 app.use('/uploads', createRateLimit(600,60000));
 app.use('/src/assets/images', createRateLimit(600,60000));
 app.use(express.json({ limit: '2mb' }));
+// These assets were created only for local/demo previews. Keep the files and
+// any historical storage objects intact, but never expose them from production.
+const previewOnlyPublicAssets = new Set([
+    'hero_red_sportbike_1795186795990.jpg',
+    'hero_urban_commute_1795186796549.jpg',
+    'reference_hero_bikes.webp',
+    'sample_honda_red_1795186796623.jpg',
+]);
 app.get('/src/assets/images/:filename', asyncRoute(async (req, res) => {
     if (!/^[a-zA-Z0-9_.-]+$/.test(req.params.filename)) {
         res.sendStatus(400);
+        return;
+    }
+    if (previewOnlyPublicAssets.has(req.params.filename)) {
+        res.sendStatus(404);
         return;
     }
     const localAsset = path.join(__dirname, IS_PRODUCTION ? '../dist/src/assets/images' : 'src/assets/images', req.params.filename);
@@ -771,7 +783,7 @@ app.get('/api/sliders', asyncRoute(async (_req, res) => {
     const rows = await db
         .prepare(`SELECT * FROM sliders WHERE is_active = 1 ORDER BY sort_order ASC, id ASC`)
         .all();
-    res.json(rows.map((r: any) => ({
+    res.json(rows.filter((r: any) => !previewOnlyPublicAssets.has(path.basename(String(r.image_url || '')))).map((r: any) => ({
         id: r.id,
         title: r.title,
         subtitle: r.subtitle,
