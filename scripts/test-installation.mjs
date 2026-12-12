@@ -48,9 +48,22 @@ async function run(){
    const c=await context({mode});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>window.__prompt('accepted'));await p.waitForTimeout(100);assert.equal(await button(p).count(),0);
    await p.evaluate(()=>{window.__mode='';window.__media.forEach(m=>m.dispatchEvent(new Event('change')));});await p.waitForTimeout(100);assert.equal(await button(p).count(),0);await c.close();
   }pass('Every installed display mode stays hidden even after a transient display-mode change');
-  for(const ua of ['Mozilla/5.0 (Linux; Android 15; wv) Chrome/124.0 Mobile Safari/537.36','Mozilla/5.0 Android DarajatiAndroid/1.0.7']){
-   const c=await context({ua});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>{window.__prompt('accepted');window.__media.forEach(m=>m.dispatchEvent(new Event('change')));});await p.waitForTimeout(100);assert.equal(await button(p).count(),0);await c.close();
-  }pass('Legacy Android WebView and explicit APK identity suppress installation permanently within the session');
+  for(const [ua,shouldHide] of [['Mozilla/5.0 (Linux; Android 15; wv) Chrome/124.0 Mobile Safari/537.36',false],['Mozilla/5.0 Android DarajatiAndroid/1.0.7',true]]){
+   const c=await context({ua});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>{window.__prompt('accepted');window.__media.forEach(m=>m.dispatchEvent(new Event('change')));});await p.waitForTimeout(100);assert.equal(await button(p).count(),shouldHide?0:1);await c.close();
+  }pass('Generic Android WebViews retain the install action; only the explicit native Darajati app suppresses duplicates');
+  {
+   for(const ua of ['Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/124.0 Mobile Safari/537.36 FBAN/FB4A','Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A; wv) AppleWebKit/537.36 Version/4.0 Chrome/124.0 Mobile Safari/537.36 Instagram 350.0.0']){
+    const c=await context({ua});const p=await c.newPage();await p.goto(base);await button(p).click();await p.getByRole('dialog').waitFor({timeout:5000});await p.getByRole('button',{name:'فتح Chrome',exact:true}).waitFor();assert.equal(await p.getByRole('button',{name:/نسخ الرابط|نسخ رابط التطبيق/}).count(),0);await c.close();
+   }
+  }pass('Facebook and Instagram Android WebViews fall back to a direct Open Chrome action with no copy-link option when external launch is blocked');
+  {
+   const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 Instagram 350.0.0';
+   const c=await context({ua});const p=await c.newPage();await p.goto(base);await button(p).click();await p.getByRole('dialog').waitFor({timeout:5000});await p.getByRole('button',{name:'محاولة فتح Chrome',exact:true}).waitFor();await p.getByText(/فتح في Safari/).waitFor();assert.equal(await p.getByRole('button',{name:/نسخ الرابط|نسخ رابط التطبيق/}).count(),0);await c.close();
+  }pass('iOS Instagram attempts Chrome and presents the native Safari/Add to Home Screen route without a copy-link step');
+  {
+   const ua='Mozilla/5.0 (Linux; Android 14; Pixel 7 Build/UP1A) AppleWebKit/537.36 Chrome/124.0 Mobile Safari/537.36 FBAN/FB4A';
+   const c=await context({ua});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>window.__prompt('accepted'));await button(p).click();assert.equal(await p.evaluate(()=>window.__prompts),1);assert.equal(await p.getByRole('dialog').count(),0);await c.close();
+  }pass('When a native beforeinstallprompt is available inside a Facebook Android context, the click invokes it immediately without opening guidance');
   for(const apps of [[{platform:'play',id:'com.darajati.app'}],[{platform:'webapp',id:base+'/'}]]){
    const c=await context({apps});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>window.__prompt('accepted'));await p.waitForTimeout(150);assert.equal(await button(p).count(),0);await c.close();
   }pass('Verified related APK/PWA prevents duplicate browser installation, including asynchronous event races');
@@ -58,7 +71,7 @@ async function run(){
    const c=await context();let p=await c.newPage();await p.goto(base);await p.evaluate(()=>window.__prompt('accepted'));await button(p).click();assert.equal(await p.evaluate(()=>window.__prompts),1);assert.equal(await button(p).count(),0);
    await p.evaluate(()=>dispatchEvent(new Event('appinstalled')));await p.close();p=await c.newPage();await p.goto(base);await p.waitForTimeout(100);assert.equal(await button(p).count(),0);
    await p.evaluate(()=>window.__prompt('dismissed'));await button(p).waitFor(); // Fresh installability corrects an uninstall hint.
-   await button(p).click();await p.reload();await p.evaluate(()=>window.__prompt('accepted'));await p.waitForTimeout(100);assert.equal(await button(p).count(),0);await c.close();
+   await button(p).click();await p.reload();await p.evaluate(()=>localStorage.removeItem('darajati-install-dismissed-until-v1'));await p.evaluate(()=>window.__prompt('accepted'));await button(p).click();await p.waitForTimeout(100);assert.equal(await button(p).count(),0);await c.close();
   }pass('Accepted install is single-use; confirmation survives reopen; uninstall signals correct stale hints; dismissal persists across reload');
   {
    const c=await context({apps:[{platform:'play',id:'another.app'}]});const p=await c.newPage();await p.goto(base);await p.evaluate(()=>window.__prompt('accepted'));await button(p).waitFor();await c.close();

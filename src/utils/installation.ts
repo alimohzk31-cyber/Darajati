@@ -9,13 +9,22 @@ const modes=['standalone','fullscreen','minimal-ui','window-controls-overlay'];
 const listeners=new Set<()=>void>();
 const read=(key:string)=>{try{return localStorage.getItem(key);}catch{return null;}};
 const write=(key:string,value:string|null)=>{try{if(value===null)localStorage.removeItem(key);else localStorage.setItem(key,value);}catch{/* Storage may be unavailable in private mode. */}};
+let promptOnExternalArrival=new URL(location.href).searchParams.get('darajati_install')==='1';
+if(promptOnExternalArrival){
+ const cleanUrl=new URL(location.href);cleanUrl.searchParams.delete('darajati_install');
+ history.replaceState(history.state,'',cleanUrl.pathname+cleanUrl.search+cleanUrl.hash);
+ write(dismissedKey,null);
+}
 export function installedLaunch(){
  // Generic Android WebViews are also used by Facebook/Instagram/TikTok and
  // do not mean the PWA is installed. Only the native Darajati wrapper is a
  // positive user-agent signal; installed PWAs use display-mode/standalone.
  return modes.some(mode=>matchMedia(`(display-mode: ${mode})`).matches)||(navigator as Navigator&{standalone?:boolean}).standalone===true||/DarajatiAndroid\//i.test(navigator.userAgent);
 }
-let confirmed=installedLaunch(),related=false,accepted=false;
+// A previously confirmed install prevents a duplicate button after a normal
+// browser reopen; a fresh beforeinstallprompt event below clears this hint if
+// the user later uninstalls the app.
+let confirmed=installedLaunch()||read(installedKey)==='1',related=false,accepted=false;
 if(confirmed)write(installedKey,'1');
 // Persisted hints are never evidence that an app is currently installed.
 let snapshot={installed:confirmed,prompt:null as InstallPrompt|null,checking:true};
@@ -41,10 +50,13 @@ window.addEventListener('beforeinstallprompt',event=>{
  event.preventDefault();
  void(async()=>{
   await checkRelated();
-  if(installedLaunch()||confirmed||related||accepted)return;
+  if(installedLaunch()||related||accepted)return;
+  if(confirmed){confirmed=false;write(installedKey,null);}
   // A fresh browser installability event can correct a stale hint after uninstall.
   write(installedKey,null);
-  snapshot={...snapshot,prompt:Number(read(dismissedKey)||0)>Date.now()?null:event as InstallPrompt};publish();
+  const mayShow=promptOnExternalArrival||Number(read(dismissedKey)||0)<=Date.now();
+  snapshot={...snapshot,prompt:mayShow?event as InstallPrompt:null};publish();
+  if(promptOnExternalArrival&&mayShow){promptOnExternalArrival=false;void requestInstallation().catch(()=>{});}
  })();
 });
 window.addEventListener('appinstalled',confirm);
@@ -63,5 +75,10 @@ export async function requestInstallation(){
   await prompt.prompt();const choice=await prompt.userChoice;
   if(choice.outcome==='accepted')accepted=true;
   else write(dismissedKey,String(Date.now()+7*86400000));
+ }catch(error){
+  // If Chrome required another tap, keep the captured prompt for the visible
+  // install button so it can be retried inside a user gesture.
+  if(!snapshot.installed)snapshot={...snapshot,prompt};
+  throw error;
  }finally{publish();}
 }
