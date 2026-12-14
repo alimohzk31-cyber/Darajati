@@ -299,7 +299,7 @@ async function readAdminSession(req: Request, res?: Response, options: {
     }
     return {
         username: session.username,
-        role: session.role || 'admin',
+        role: session.role,
         csrfToken: session.csrf_token,
         tokenHash: session.token_hash,
     };
@@ -503,7 +503,10 @@ app.get('/uploads/:kind/:filename', asyncRoute(async (req, res) => {
     // referenced by more than one listing. Public access follows exact current
     // published references, independently of that association.
     const publicSliderOrCat = await db.prepare(`SELECT 1 WHERE EXISTS (SELECT 1 FROM sliders WHERE image_url = ? AND is_active = 1) OR EXISTS (SELECT 1 FROM categories WHERE image_url = ?) OR EXISTS (SELECT 1 FROM listings l WHERE l.status IN ('approved','sold') AND (l.images_json::jsonb @> jsonb_build_array(jsonb_build_object('url',?::text)) OR l.video_url=?))`).get(relUrl,relUrl,relUrl,relUrl);
-    let isPubliclyPublished = Boolean(publicSliderOrCat);
+    const publishedExperience = !publicSliderOrCat && kind === 'images' && await db.prepare(
+        "SELECT 1 FROM admin_settings WHERE key='experience_content_v1' AND value::jsonb @> jsonb_build_object('entries',jsonb_build_array(jsonb_build_object('status','approved','images',jsonb_build_array(?::text))))"
+    ).get(relUrl);
+    let isPubliclyPublished = Boolean(publicSliderOrCat || publishedExperience);
     let authorized = isPubliclyPublished;
     if (!authorized) {
         const asset = await db
@@ -1657,6 +1660,12 @@ app.get('/api/admin/search', asyncRoute(requireAdmin), asyncRoute(async (req, re
     res.json({ listings, categories });
 }));
 // Admin Notifications
+app.post('/api/admin/notifications/broadcast', asyncRoute(requireAdmin), asyncRoute(async(req,res)=>{
+    const title=typeof req.body.title==='string'?req.body.title.trim():'';
+    if(!title||title.length>120){res.status(400).json({error:'أدخل نص إشعار من 1 إلى 120 حرفاً.'});return;}
+    await db.prepare("INSERT INTO admin_notifications(type,title,target_section) VALUES('broadcast',?,'notifications')").run(title);
+    res.status(201).json({ok:true});
+}));
 app.get('/api/admin/notifications', asyncRoute(requireAdmin), asyncRoute(async (_req, res) => {
     const rows = await db
         .prepare(`SELECT * FROM admin_notifications ORDER BY is_read ASC, created_at DESC, id DESC LIMIT 100`)
@@ -1718,8 +1727,8 @@ app.post('/api/admin/settings/pin', asyncRoute(requireAdmin), asyncRoute(async (
         res.status(403).json({ error: 'الرمز الحالي غير صحيح.' });
         return;
     }
-    if (newPin.length < 12 || newPin.length > 128) {
-        res.status(400).json({ error: 'يجب أن يتكون الرمز أو عبارة المرور الجديدة من 12 إلى 128 خانة.' });
+    if (!isReservedSearchText(newPin) || newPin.length < 12 || newPin.length > 128) {
+        res.status(400).json({ error: 'ابدأ الرمز بحروف إنجليزية أو أرقام ثم علامة الدولار. الطول من 12 إلى 128 خانة.' });
         return;
     }
     const newHash=hashPassword(newPin),now=Date.now(),nextSessionToken=generateToken(32),nextCsrfToken=generateToken(32);
@@ -1948,7 +1957,7 @@ async function startServer() {
             res.sendFile(path.join(distDir, 'index.html'));
         });
     }
-    const server = app.listen(PORT, '0.0.0.0', () => {
+    const server = app.listen(PORT, process.env.NODE_ENV==='test'?'127.0.0.1':'0.0.0.0', () => {
         console.log(`Darajati server running on http://0.0.0.0:${PORT}`);
     });
     const shutdown = () => {

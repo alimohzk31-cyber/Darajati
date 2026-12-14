@@ -47,6 +47,7 @@ import {
   SliderItem,
 } from '../types';
 import {
+  broadcastNotification,
   clearAdminCsrfToken,
   createAdminSynonym,
   createCategoryApi,
@@ -98,10 +99,12 @@ type AdminSection =
   | 'settings';
 
 export function AdminDashboard({
+  onAddListing,
   onBackToApp,
   onDataChanged,
 }: {
   onBackToApp: () => void;
+  onAddListing: () => void;
   onDataChanged: () => void;
 }) {
   const [authChecking, setAuthChecking] = useState(()=>!getVerifiedAdminIdentity());
@@ -140,6 +143,7 @@ export function AdminDashboard({
   const [searching, setSearching] = useState(false);
 
   // Data States
+  const [sendingBroadcast,setSendingBroadcast]=useState(false);
   const [activityDays, setActivityDays] = useState<7 | 30>(7);
   const [overview, setOverview] = useState<AdminOverview | null>(null);
   const [listings, setListings] = useState<Listing[]>([]);
@@ -1265,6 +1269,7 @@ export function AdminDashboard({
           {/* SECTION 2: ALL LISTINGS (المنشورات) */}
           {activeSection === 'listings' && (
             <section className="space-y-4">
+              <button type="button" onClick={onAddListing} className="rounded-xl bg-sky-600 px-4 py-2 font-bold">إضافة إعلان</button>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-[#071636] border border-sky-400/25">
                   {[
@@ -2368,6 +2373,19 @@ export function AdminDashboard({
           {/* SECTION 8: NOTIFICATIONS (الإشعارات) */}
           {activeSection === 'notifications' && (
             <section className="space-y-4">
+              <form className="flex gap-2" onSubmit={async event=>{
+                event.preventDefault();
+                const form=event.currentTarget;
+                const title=String(new FormData(form).get('message')||'').trim();
+                if(sendingBroadcast||!title||!window.confirm('نشر الإشعار لمستخدمي دراجتي؟'))return;
+                setSendingBroadcast(true);
+                try {await broadcastNotification(title);form.reset();notify('نُشر الإشعار');setNotifications(await fetchAdminNotifications());}
+                catch(error){notify(error instanceof Error?error.message:'تعذر نشر الإشعار');}
+                finally{setSendingBroadcast(false);}
+              }}>
+                <input name="message" className="bg-slate-800 p-2 rounded-lg" aria-label="نص الإشعار" placeholder="نص الإشعار" required maxLength={120}/>
+                <button disabled={sendingBroadcast}>نشر إشعار</button>
+              </form>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base sm:text-lg font-extrabold text-white">
                   الإشعارات ({unreadNotifsCount} غير مقروءة)
@@ -2515,7 +2533,7 @@ export function AdminDashboard({
 
                   <div>
                     <label className="block text-xs font-bold text-slate-300 mb-1.5">
-                      الرمز الجديد أو عبارة المرور (12 إلى 128 خانة)
+                      الرمز الجديد (12–128 خانة، يبدأ بحروف إنجليزية أو أرقام ثم علامة الدولار)
                     </label>
                     <input
                       type="password"

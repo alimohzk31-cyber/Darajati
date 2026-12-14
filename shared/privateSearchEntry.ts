@@ -1,2 +1,4 @@
-// No administrator shortcut is recognized in public search.
-export function isReservedSearchText(_value:string){return false;}
+// Private entry candidates never go to the public search endpoint.
+export function isReservedSearchText(value: string) {
+  return /^[A-Za-z0-9_]+\$+$/.test(value.trim());
+}

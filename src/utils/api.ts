@@ -1094,5 +1094,9 @@ export function toggleTripParticipation(id:string) {
   return requestJson<any>(`/api/experience/trips/${encodeURIComponent(id)}/join`,{method:'POST'});
 }
 export function fetchAdminExperience(){return requestJson<any[]>('/api/admin/experience');}
-export function publishExperienceNews(payload:Record<string,FormDataEntryValue>){return requestJson<any>('/api/admin/experience',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,section:'news'})});}
+export function publishAdminExperience(section:'news'|'trips'|'community',payload:Record<string,FormDataEntryValue>){return requestJson<any>('/api/admin/experience',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,section})});}
 export function moderateExperience(id:string,status:'approved'|'rejected'){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});}
+export function saveAdminExperience(id:string,payload:Record<string,unknown>){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
+export function deleteAdminExperience(id:string){return requestJson<void>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'DELETE'});}
+
+export function broadcastNotification(title:string){return requestJson('/api/admin/notifications/broadcast',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title})});}

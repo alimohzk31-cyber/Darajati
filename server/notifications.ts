@@ -12,6 +12,8 @@ const digest=(s:string)=>crypto.createHash('sha256').update('push:'+s).digest('h
 export async function publicNotificationFeed(database:typeof Database):Promise<PublicNotification[]>{
  const listings=await database.prepare(`SELECT l.id,l.title,l.published_at,c.slug FROM listings l JOIN categories c ON c.id=l.category_id WHERE l.status='approved' AND l.is_demo=0 AND l.published_at IS NOT NULL ORDER BY l.published_at DESC,l.id DESC LIMIT 60`).all();
  const events:PublicNotification[]=listings.map(r=>({id:`listing-${r.id}`,kind:r.slug==='maintenance'?'maintenance':['parts','spare-parts','accessories'].includes(r.slug)?'parts':'listing',title:r.title,createdAt:new Date(r.published_at.replace(' ','T')+(r.published_at.endsWith('Z')?'':'Z')).toISOString(),url:`/?listing=${r.id}`}));
+ const announcements=await database.prepare("SELECT id,title,created_at FROM admin_notifications WHERE type='broadcast' ORDER BY id DESC LIMIT 50").all();
+ for(const item of announcements)events.push({id:'broadcast-'+item.id,kind:'news',title:item.title,createdAt:item.created_at.replace(' ','T')+'Z',url:'/'});
  const row=await database.prepare("SELECT value FROM admin_settings WHERE key='experience_content_v1'").get();
  const entries=row?JSON.parse(row.value).entries:[];
  for(const r of entries||[])if(r.status==='approved'&&['news','community','trips'].includes(r.section))events.push({id:`${r.section}-${r.id}`,kind:r.section,title:String(r.title).slice(0,100),createdAt:r.approvedAt||r.createdAt,url:`/?section=${r.section}&entry=${encodeURIComponent(r.id)}`});

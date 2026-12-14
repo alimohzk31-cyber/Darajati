@@ -127,7 +127,7 @@ export default function App() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
   const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=(text:string)=>{handleSearchInput(text);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);};
+  const commitVoiceSearch=(text:string)=>{if(handleSearchInput(text))return;setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);};
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -299,18 +299,25 @@ export default function App() {
 
   // Inspect the original DOM value before debouncing, tokenization or synonyms.
   function handleSearchInput(raw:string):boolean {
+    if (isReservedSearchText(raw)) {
+      setAdminPinValue(raw);
+      setAdminPinOpen(true);
+      setSearchInput('');
+      return true;
+    }
     setSearchInput(raw);
     return false;
   }
 
   function handleSearchKeyDown(event:React.KeyboardEvent<HTMLInputElement>){
     if(event.key!=='Enter')return;
+    if(adminPinOpen){event.preventDefault();void submitPinForVerification(event.currentTarget.value);return;}
     setDebouncedSearch(event.currentTarget.value.trim());
   }
 
   // Debounce search query & reset ignored chips when user modifies query text.
   useEffect(() => {
-    if(adminPinOpen||isReservedSearchText(searchInput))return;
+    if(adminPinOpen||/^[A-Za-z0-9_]+$/.test(searchInput.trim())||isReservedSearchText(searchInput))return;
     if(voiceListening)return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
@@ -600,6 +607,7 @@ export default function App() {
     }finally{if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}}
   };
 
+
   const submitPinForVerification = async (rawCandidate: string) => {
     const trimmed = rawCandidate.trim();
     if (entryBusy.current||verifyingPin || trimmed.length < 4) return;
@@ -672,6 +680,7 @@ export default function App() {
       <>
       <Suspense fallback={null}>
         <AdminDashboard
+          onAddListing={() => setAddModalOpen(true)}
           onBackToApp={navigateHome}
           onDataChanged={() => {
             adminPublicDataDirty.current=true;
@@ -679,6 +688,7 @@ export default function App() {
         />
       </Suspense>
       <ExperiencePanels/>
+      <AddListingModal isOpen={addModalOpen} isOnline={isOnline} categories={categories} defaultGovernorate={governorate} onClose={() => {setAddModalOpen(false);adminPublicDataDirty.current=true;}} onCreatedPreview={item=>openListingDetail(item.id,true)} />
       </>
     );
   }

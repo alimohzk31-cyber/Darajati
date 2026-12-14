@@ -7,7 +7,7 @@ import {createRateLimit} from './security';
 
 type Section='news'|'community'|'trips';
 type Status='pending'|'approved'|'rejected';
-interface Entry {id:string;section:Section;title:string;body:string;location:string;date:string;createdAt:string;approvedAt?:string;owner:string;status:Status;participants:string[];}
+interface Entry {id:string;section:Section;title:string;body:string;location:string;date:string;images?:string[];createdAt:string;approvedAt?:string;owner:string;status:Status;participants:string[];}
 interface Store {entries:Entry[];}
 interface Options {database:typeof productionDb;requireAdmin:RequestHandler;getSession:(req:Request,res:Response)=>Promise<{role:string;username:string}|null>;ownerToken:(req:Request,res:Response,create:boolean)=>string;sameOrigin:(req:Request)=>boolean;}
 const KEY='experience_content_v1';
@@ -15,7 +15,7 @@ const sections=new Set(['news','community','trips']);
 const hash=(value:string)=>value?crypto.createHash('sha256').update('experience:'+value).digest('hex'):'';
 const guides=[{id:'guide-checklist',title:'قبل ما تنطلق: قائمة فحص دراجتك',body:'افحص الإطارات والفرامل والإنارة والزيت قبل الانطلاق. ارتدِ خوذة وتجهيزات مناسبة، والتزم بقواعد المرور.',status:'approved',section:'news',guide:true},{id:'guide-choice',title:'شلون تختار الدراجة المناسبة؟',body:'حدد استخدامك وميزانيتك، وقارن المقاس والوزن وتكلفة الصيانة. افحص حالة الدراجة وأوراقها قبل الشراء.',status:'approved',section:'news',guide:true}];
 function decode(value?:string):Store{if(!value)return {entries:[]};const parsed=JSON.parse(value);if(!Array.isArray(parsed.entries))throw new Error('Invalid experience store');return parsed;}
-function visible(row:Entry,owner:string){return {id:row.id,section:row.section,title:row.title,body:row.body,location:row.location,date:row.date,createdAt:row.createdAt,status:row.status,own:!!owner&&row.owner===owner,participantCount:row.participants.length,joined:!!owner&&row.participants.includes(owner)};}
+function visible(row:Entry,owner:string){return {id:row.id,section:row.section,title:row.title,body:row.body,location:row.location,date:row.date,images:row.images||[],createdAt:row.createdAt,status:row.status,own:!!owner&&row.owner===owner,participantCount:row.participants.length,joined:!!owner&&row.participants.includes(owner)};}
 function content(body:any){const title=typeof body?.title==='string'?body.title.trim():'',text=typeof body?.body==='string'?body.body.trim():'';if(title.length<3||title.length>100||text.length<5||text.length>2000)throw new Error('يرجى إدخال عنوان من 3 إلى 100 حرف وتفاصيل من 5 إلى 2000 حرف.');return {title,body:text};}
 export function createExperienceRouter(options:Options){
  const {database}=options,router=express.Router();
@@ -56,13 +56,14 @@ export function createExperienceRouter(options:Options){
  router.get('/admin/experience',asyncRoute(async(req,res)=>res.json((await read()).entries.map(r=>visible(r,'')))));
  router.post('/admin/experience',asyncRoute(async(req,res)=>{
   const section=req.body.section as Section;if(!sections.has(section)){res.sendStatus(400);return;}let fields;try{fields=content(req.body);}catch(e:any){res.status(400).json({error:e.message});return;}
-  if(section!=='news'){res.status(400).json({error:'استخدم نموذج المجتمع أو الرحلات، ثم اعتمد المشاركة.'});return;}
-  const row:Entry={...fields,id:crypto.randomUUID(),section,location:'',date:'',createdAt:new Date().toISOString(),owner:'',status:'approved',participants:[]};
+  const location=typeof req.body.location==='string'?req.body.location.trim():'',date=typeof req.body.date==='string'?req.body.date:'';const images=Array.isArray(req.body.images)?req.body.images.filter((v:any)=>typeof v==='string'&&v.startsWith('/uploads/images/')).slice(0,6):[];
+  if(section==='trips'&&(location.length<3||location.length>100||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date))){res.status(400).json({error:'حدد مكاناً وتاريخاً صالحين للرحلة.'});return;}
+  const row:Entry={...fields,id:crypto.randomUUID(),section,location,date,images,createdAt:new Date().toISOString(),owner:'',status:'approved',participants:[]};
   const result=await edit(async(store,tx)=>{if(store.entries.length>=500)return false;store.entries.unshift(row);await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_published',(req as any).adminUsername||'admin',req.ip||'','experience',row.id,'news');return true;});if(!result){res.status(409).json({error:'وصل المحتوى إلى الحد المتاح.'});return;}res.status(201).json(visible(row,''));
  }));
  router.patch('/admin/experience/:id',asyncRoute(async(req,res)=>{
-  const status=req.body.status as Status;if(!['approved','rejected'].includes(status)){res.sendStatus(400);return;}
-  const result=await edit(async(store,tx)=>{const row=store.entries.find(r=>r.id===req.params.id);if(!row)return null;if(status==='approved'&&row.status!=='approved')row.approvedAt=new Date().toISOString();row.status=status;await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_'+status,(req as any).adminUsername||'admin',req.ip||'','experience',row.id,row.section);return visible(row,'');});if(!result){res.sendStatus(404);return;}res.json(result);
+  const result=await edit(async(store,tx)=>{const row=store.entries.find(r=>r.id===req.params.id);if(!row)return null;const status=req.body.status as Status;if(status!==undefined){if(!['approved','rejected'].includes(status)){res.sendStatus(400);return null;}if(status==='approved'&&row.status!=='approved')row.approvedAt=new Date().toISOString();row.status=status;}if(req.body.title!==undefined||req.body.body!==undefined){const fields=content({...row,...req.body});row.title=fields.title;row.body=fields.body;if(typeof req.body.location==='string')row.location=req.body.location.trim();if(typeof req.body.date==='string')row.date=req.body.date;if(Array.isArray(req.body.images))row.images=req.body.images.filter((v:any)=>typeof v==='string'&&v.startsWith('/uploads/images/')).slice(0,6);}await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_updated',(req as any).adminUsername||'admin',req.ip||'','experience',row.id,row.section);return visible(row,'');});if(!result){if(!res.headersSent)res.sendStatus(404);return;}res.json(result);
  }));
+ router.delete('/admin/experience/:id',asyncRoute(async(req,res)=>{const result=await edit(async(store,tx)=>{const index=store.entries.findIndex(r=>r.id===req.params.id);if(index<0)return false;const [row]=store.entries.splice(index,1);await tx.prepare('INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) VALUES(?,?,?,?,?,?)').run('experience_deleted',(req as any).adminUsername||'admin',req.ip||'','experience',row.id,row.section);return true;});if(!result){res.sendStatus(404);return;}res.sendStatus(204);}));
  return router;
 }
