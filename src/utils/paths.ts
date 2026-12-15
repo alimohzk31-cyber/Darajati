@@ -1,4 +1,4 @@
-export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+export const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || (import.meta.env.MODE === 'single' ? 'https://darajati.up.railway.app' : '')).trim().replace(/\/+$/, '');
 
 export function apiUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) return path;

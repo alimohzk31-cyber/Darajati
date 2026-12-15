@@ -70,7 +70,7 @@ app.use((req, res, next) => {
 });
 // Explicit allowlist; never combine credentials with a wildcard origin.
 app.use((req, res, next) => {
-    const allowed = new Set([process.env.APP_URL, ...(process.env.CORS_ORIGINS || '').split(',')].filter(Boolean).map(s => {
+    const allowed = new Set(['https://alimohzk31-cyber.github.io', process.env.APP_URL, ...(process.env.CORS_ORIGINS || '').split(',')].filter(Boolean).map(s => {
         try {
             const value=s.trim();return /^(capacitor|ionic):\/\//.test(value)?value:new URL(value).origin;
         }
@@ -190,7 +190,7 @@ function clearCookie(req: Request, res: Response, name: string): void {
 }
 function verifySameOrigin(req:Request):boolean {
  const requestOrigin=`${req.protocol}://${req.get('host')}`;
- const allowed=new Set([requestOrigin,process.env.APP_URL,...(process.env.CORS_ORIGINS||'').split(',')].filter(Boolean).map(s=>{try{const value=s.trim();return /^(capacitor|ionic):\/\//.test(value)?value:new URL(value).origin;}catch{return '';}}));
+ const allowed=new Set([requestOrigin,'https://alimohzk31-cyber.github.io',process.env.APP_URL,...(process.env.CORS_ORIGINS||'').split(',')].filter(Boolean).map(s=>{try{const value=s.trim();return /^(capacitor|ionic):\/\//.test(value)?value:new URL(value).origin;}catch{return '';}}));
  const raw=req.headers.origin||req.headers.referer;
  if(raw){try{return allowed.has(/^(capacitor|ionic):\/\//.test(String(raw))?String(raw):new URL(String(raw)).origin);}catch{return false;}}
  return req.headers['x-requested-with']==='Darajati-Client';

@@ -6,7 +6,8 @@ export function isBareAdminSearchPin(value: string) {
 export function isReservedSearchText(value: string) {
   const candidate = value.trim();
   // Recovery credentials must stay out of public search even when they have no legacy suffix.
-  return /^[A-Za-z0-9_-]+\$+$/.test(candidate) ||
+  return /^[A-Za-z]{7}[0-9]{2}$/.test(candidate) ||
+    /^[A-Za-z0-9_-]+\$+$/.test(candidate) ||
     (candidate.length >= 24 &&
       candidate.length <= 128 &&
       /^[A-Za-z0-9_-]+$/.test(candidate)) ||

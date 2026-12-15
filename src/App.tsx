@@ -625,6 +625,9 @@ export default function App() {
     setVerifyingPin(true);
     entryBusy.current=true;
     const attempt=++entryAttempt.current;
+    setSearchInput('');
+    setDebouncedSearch('');
+    setAdminPinValue('');
     try {
       const res = isBareAdminSearchPin(trimmed)
         ? await verifyAdminSearchPinApi(trimmed)
