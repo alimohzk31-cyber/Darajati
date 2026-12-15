@@ -1,11 +1,5 @@
 # GitHub Pages
 
-Build with `npm run build:single`, commit the complete `docs/` directory, and select **Deploy from a branch → main → /docs** in GitHub Pages settings.
+The official Pages address under `alimohzk31-cyber.github.io/Darajati/` sends online visitors to the integrated Darajati application at `https://darajati.up.railway.app/`. Listing links retain their route, query and fragment. Authentication, API requests and media then use the same origin. An offline launch can still use the previously cached Pages shell.
 
-The standalone Vite build uses `/Darajati/` for scripts, CSS, local images, navigation, sharing links, the manifest and the service worker. It also includes `.nojekyll` and a `404.html` shell for nested URLs. Root deployments and the backend build retain `/`.
-
-GitHub Pages serves static files only. Original listings, categories and slider records, uploads, publishing and editing listings, admin authentication/moderation, reports, analytics and server search require the existing backend and its database. No database or private uploads are included in `docs/`, and no replacement data is generated. Browser favorites/preferences and previously saved public browsing data remain local.
-
-To connect the existing backend later, set the public `VITE_API_BASE_URL` before rebuilding. Allow the Pages origin in backend CORS with the appropriate credential policy. Never put private API keys, `.env`, SQLite files or private uploads into the frontend build.
-
-The previous deployment served the source `index.html` from the repository root and requested `/src/main.tsx` directly. Pages cannot compile TSX. The root-relative paths also escaped the repository prefix. Deploying the compiled `docs/` resolves both issues.
+Run `npm run build:single` to regenerate `docs/` and its nested-route fallback. The Railway image builds its own root-level application in `dist/`. See [the Railway deployment guide](RAILWAY_DEPLOY.md).

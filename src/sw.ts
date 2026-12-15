@@ -46,7 +46,7 @@ registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}privacy.html`)
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
 registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
 // Cache marketing artwork on demand; never download the entire campaign at install.
-registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/^\/marketing\/slider-v1\/\d{2}\.webp$/.test(url.pathname),new CacheFirst({cacheName:'darajati-marketing-v1',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400,purgeOnQuotaError:true})]}));
+registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&url.pathname.startsWith(base)&&/^marketing\/slider-v1\/\d{2}\.webp$/.test(url.pathname.slice(base.length)),new CacheFirst({cacheName:'darajati-marketing-v1',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400,purgeOnQuotaError:true})]}));
 registerRoute(({url})=>url.origin===self.location.origin&&/\/(pwa-[^/]+\.png|apple-touch-icon\.png|icon\.svg)$/.test(url.pathname),new StaleWhileRevalidate({cacheName:'darajati-install-icons-v1',plugins:[new ExpirationPlugin({maxEntries:8,maxAgeSeconds:365*86400})]}));
 registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&/\/(uploads\/images|src\/assets\/images)\//.test(url.pathname),async({request,event})=>{
  const cache=await caches.open(cacheName);

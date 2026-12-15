@@ -1,5 +1,6 @@
 import type {ServiceDetails} from '../../shared/maintenance';
 import {isReservedSearchText} from '../../shared/privateSearchEntry';
+import {API_BASE_URL, apiUrl} from './paths';
 import {fetchJsonResponse} from './jsonTransport';
 import {reconcilePublicIds} from './offlineStore';
 import {
@@ -65,14 +66,10 @@ export function getConnectivityMessage(): string {
  return connectivityReason==='server'?'خادم التطبيق غير متاح — تعرض بيانات محفوظة':'الاتصال بطيء أو تعذر التحقق منه — تعرض بيانات محفوظة';
 }
 const connectivityListeners = new Set<(online: boolean) => void>();
-const API_BASE_URL = String(import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/+$/, '');
+
 const isStaticWithoutBackend = import.meta.env.MODE === 'single' && !API_BASE_URL;
 const isFileProtocol = typeof window !== 'undefined' && window.location.protocol === 'file:';
 
-function apiUrl(path: string): string {
-  if (/^https?:\/\//i.test(path)) return path;
-  return `${API_BASE_URL}${path}`;
-}
 
 export function getLastKnownServerOnline(): boolean {
   if (isFileProtocol) {
@@ -404,7 +401,7 @@ export async function fetchCategories(): Promise<Category[]> {
         return cached.categories;
       }
       throw new ApiError(
-        'يحتاج التطبيق اتصالًا بالإنترنت في المرة الأولى لحفظ الأقسام والتصفح.',
+        navigator.onLine ? 'تعذر الوصول إلى خادم الأقسام، ولا توجد نسخة محفوظة على هذا الجهاز.' : 'يحتاج التطبيق اتصالًا بالإنترنت في المرة الأولى لحفظ الأقسام والتصفح.',
         0,
         undefined,
         true
@@ -498,7 +495,7 @@ export async function fetchSmartSearch(
         return runOfflineSmartSearch(query);
       }
       throw new ApiError(
-        'يحتاج التطبيق اتصالًا بالإنترنت في المرة الأولى لحفظ الواجهة ومحتوى التصفح.',
+        navigator.onLine ? 'تعذر الوصول إلى خادم الإعلانات، ولا توجد نسخة محفوظة على هذا الجهاز.' : 'يحتاج التطبيق اتصالًا بالإنترنت في المرة الأولى لحفظ الواجهة ومحتوى التصفح.',
         0,
         undefined,
         true
@@ -694,7 +691,7 @@ export async function fetchAdminAuthStatus(): Promise<{
   }
 }
 
-export async function verifyAdminPinApi(pin: string): Promise<{
+async function verifyAdminCredentialApi(path:string,pin:string): Promise<{
   authenticated: boolean;
   username: string;
   role: string;
@@ -704,7 +701,7 @@ export async function verifyAdminPinApi(pin: string): Promise<{
     username: string;
     role: string;
     csrfToken: string;
-  }>('/api/admin/verify-pin', {
+  }>(path, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ pin }),
@@ -716,6 +713,12 @@ export async function verifyAdminPinApi(pin: string): Promise<{
     username: res.username,
     role: res.role,
   };
+}
+export function verifyAdminPinApi(pin:string) {
+  return verifyAdminCredentialApi('/api/admin/verify-pin',pin);
+}
+export function verifyAdminSearchPinApi(pin:string) {
+  return verifyAdminCredentialApi('/api/admin/search-entry',pin);
 }
 
 export async function fetchAdminListingById(

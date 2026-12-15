@@ -3,7 +3,7 @@ import {createPortal} from 'react-dom';
 import {Bell,X,CheckCheck,Download} from 'lucide-react';
 import {getNotifications,subscribeNotifications,refreshNotifications,markNotificationsRead} from '../utils/publicNotifications';
 import {safeNotificationPath} from '../../shared/notifications';
-import {appPath} from '../utils/paths';
+import {appPath,apiUrl} from '../utils/paths';
 import {openExperiencePanel} from '../utils/experienceEvents';
 async function pushFetch(input:string,init:RequestInit={}){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{return await fetch(input,{...init,signal:controller.signal});}finally{clearTimeout(timer);}}
 export function NotificationBell({onListing}:{onListing:(id:number)=>void}){
@@ -23,16 +23,16 @@ export function NotificationBell({onListing}:{onListing:(id:number)=>void}){
   try{
    if(pushState==='on'){
     const registration=await navigator.serviceWorker.getRegistration(),subscription=await registration?.pushManager.getSubscription();
-    if(subscription){const r=await pushFetch(appPath('/api/notifications/push/unsubscribe'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Requested-With':'Darajati-Client'},body:JSON.stringify({endpoint:subscription.endpoint})});if(!r.ok)throw Error('تعذر إلغاء الاشتراك على الخادم.');await subscription.unsubscribe();}
+    if(subscription){const r=await pushFetch(apiUrl('/api/notifications/push/unsubscribe'),{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-Requested-With':'Darajati-Client'},body:JSON.stringify({endpoint:subscription.endpoint})});if(!r.ok)throw Error('تعذر إلغاء الاشتراك على الخادم.');await subscription.unsubscribe();}
     setPushState('off');setNotice('تم إيقاف إشعارات الهاتف.');return;
    }
    // Permission is requested only in direct response to this button press.
    const permission=await Notification.requestPermission();if(permission!=='granted'){setNotice('لم تُمنح صلاحية الإشعارات. تبقى إشعارات الجرس متاحة.');return;}
-   const config=await pushFetch(appPath('/api/notifications/push/config'),{cache:'no-store'}).then(r=>r.json());if(!config.enabled||!config.publicKey)throw Error('إشعارات الهاتف غير مفعلة على هذا الخادم بعد.');
+   const config=await pushFetch(apiUrl('/api/notifications/push/config'),{cache:'no-store'}).then(r=>r.json());if(!config.enabled||!config.publicKey)throw Error('إشعارات الهاتف غير مفعلة على هذا الخادم بعد.');
    let registration=await navigator.serviceWorker.getRegistration();if(!registration)registration=await navigator.serviceWorker.register(appPath('/sw.js'),{scope:import.meta.env.BASE_URL,updateViaCache:'none'});
    registration=await Promise.race([navigator.serviceWorker.ready,new Promise<never>((_,reject)=>setTimeout(()=>reject(Error('تعذر تجهيز إشعارات الهاتف. حاول مجدداً.')),15000))]);
    const key=Uint8Array.from(atob(config.publicKey.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));let subscription=await registration.pushManager.getSubscription();if(!subscription){subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key});created=subscription;}
-   const response=await pushFetch(appPath('/api/notifications/push/subscribe'),{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-Requested-With':'Darajati-Client'},body:JSON.stringify(subscription)});if(!response.ok)throw Error('تعذر تسجيل اشتراك الهاتف. حاول مجدداً.');setPushState('on');setNotice('تم تفعيل إشعارات الهاتف. يمكنك إيقافها من هنا.');
+   const response=await pushFetch(apiUrl('/api/notifications/push/subscribe'),{method:'POST',credentials:'include',headers:{'Content-Type':'application/json','X-Requested-With':'Darajati-Client'},body:JSON.stringify(subscription)});if(!response.ok)throw Error('تعذر تسجيل اشتراك الهاتف. حاول مجدداً.');setPushState('on');setNotice('تم تفعيل إشعارات الهاتف. يمكنك إيقافها من هنا.');
   }catch(e:any){if(created)await created.unsubscribe().catch(()=>{});setNotice(e.message||'تعذر تفعيل الإشعارات.');}finally{setPushBusy(false);}
  }
  return <><button ref={trigger} type="button" aria-label={unread.length?`الإشعارات، ${unread.length} غير مقروءة`:'الإشعارات'} aria-haspopup="dialog" className="lab-icon-button lab-notification-bell" onClick={()=>setOpen(true)}><Bell/>{unread.length>0&&<i aria-hidden="true"/>}</button>

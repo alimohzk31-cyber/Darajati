@@ -1,6 +1,6 @@
 import type {PublicNotification} from '../../shared/notifications';
 import {safeNotificationPath} from '../../shared/notifications';
-import {appPath} from './paths';
+import {apiUrl} from './paths';
 const key='darajati-public-notifications-v1';
 interface State {items:PublicNotification[];read:string[];error:string;loading:boolean;}
 let stored:any;try{if(import.meta.env.VITE_READ_ONLY_PREVIEW!=='true'||localStorage.getItem('darajati-preview-real-public-v1')==='1')stored=JSON.parse(localStorage.getItem(key)||'{}');}catch{}
@@ -15,7 +15,7 @@ export function refreshNotifications(force=false){
  if(task)return task;if(!navigator.onLine||(!force&&Date.now()-lastFetch<30000))return Promise.resolve();
  lastFetch=Date.now();state={...state,loading:true};publish();
  task=(async()=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);try{
-  const response=await fetch(appPath('/api/notifications'),{credentials:'same-origin',cache:'no-store',signal:controller.signal});if(!response.ok)throw Error();
+  const response=await fetch(apiUrl('/api/notifications'),{credentials:'include',cache:'no-store',signal:controller.signal});if(!response.ok)throw Error();
   state={...state,items:clean(await response.json()),error:''};
  }catch{state={...state,error:'تعذر تحديث الإشعارات. المحفوظة للقراءة فقط حتى عودة الاتصال.'};}finally{clearTimeout(timer);state={...state,loading:false};task=null;publish();}})();return task;
 }

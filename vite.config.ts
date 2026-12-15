@@ -63,8 +63,8 @@ export default defineConfig(({command, mode}) => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, outDir);
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, outDir);
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             const previewOnlyAssets = new Set(['hero_red_sportbike_1795186795990.jpg', 'hero_urban_commute_1795186796549.jpg', 'reference_hero_bikes.webp', 'sample_honda_red_1795186796623.jpg']);
@@ -91,7 +91,7 @@ export default defineConfig(({command, mode}) => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': import.meta.dirname,
       },
     },
     server: {

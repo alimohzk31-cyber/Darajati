@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import {mediaUrl} from '../utils/paths';
 import { SliderItem } from '../types';
 
 
@@ -126,7 +127,7 @@ export function HeroSlider({
             {(idx===activeIndex || (preloadNext && idx===(activeIndex+1)%count) ||
               (isDragging && idx===(activeIndex-1+count)%count)) && <img
               key={`${slide.id}:${mediaRetry}`}
-              src={slide.image_url}
+              src={mediaUrl(slide.image_url)}
               ref={idx === activeIndex ? activeImage : undefined}
               alt={captions?.[idx] || slide.subtitle || slide.title}
               width={1200} height={400}
@@ -135,7 +136,7 @@ export function HeroSlider({
               fetchPriority={idx===activeIndex?'high':'low'}
               draggable={false}
               onLoad={event => { event.currentTarget.style.visibility='';if (idx === activeIndex) setLoadedUrl(slide.image_url); }}
-              onError={event=>{const image=event.currentTarget;const fallback=slides[0]?.image_url;if(fallback && !image.src.endsWith(fallback)){image.src=fallback;}else{image.style.visibility='hidden';}}}
+              onError={event=>{const image=event.currentTarget;const fallback=slides[0]?.image_url;if(fallback && image.getAttribute('src')!==mediaUrl(fallback)){image.src=mediaUrl(fallback);}else{image.style.visibility='hidden';}}}
               className="w-full h-full object-cover object-center pointer-events-none"
             />}
             {/* Measured gradient scrim for WCAG AA contrast */}

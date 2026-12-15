@@ -31,7 +31,15 @@ export async function downloadMedia(key:string):Promise<Buffer|null>{
  downloads.set(key,task);return task;
 }
 async function readMedia(key:string):Promise<Buffer|null>{
- const {data,error}=await storage.from(bucket).download(key);
- if(error){if(String((error as any).statusCode)==='404'||/not found/i.test(error.message))return null;throw new Error('Permanent media storage unavailable');}
- return Buffer.from(await data.arrayBuffer());
+ for(let attempt=0;attempt<2;attempt++){
+  const {data,error}=await storage.from(bucket).download(key);
+  if(!error)return Buffer.from(await data.arrayBuffer());
+  if(error.status===404||error.statusCode==='404'||error.statusCode==='NoSuchKey'||/not found/i.test(error.message))return null;
+  const transient=error.name==='StorageUnknownError'||error.status===408||(error.status!==undefined&&error.status>=500);
+  if(!transient)throw new Error('Media storage request failed');
+  console.warn('Media storage read temporarily failed', {status:error.status??'transport',attempt:attempt+1});
+  if(attempt===0)await new Promise(resolve=>setTimeout(resolve,200));
+ }
+ throw new MediaStorageUnavailable();
 }
+export class MediaStorageUnavailable extends Error {}

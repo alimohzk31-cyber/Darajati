@@ -2,14 +2,14 @@
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
 import {createNotificationService} from './server/notifications.ts';
 import {rememberAdminDevice,restoreAdminDevice,revokeAdminDevice,revokeAllAdminDevices,rememberedDeviceLifetime} from './server/adminDevices';
-import {isReservedSearchText} from './shared/privateSearchEntry.ts';
+import {isBareAdminSearchPin,isReservedSearchText} from './shared/privateSearchEntry.ts';
 import {listingPriceIQD,priceForStorage,priceUnitForStorage} from './shared/listingPrice.ts';
 import {validateUploadedVideo} from './server/videoInspector.ts';
 import {createRateLimit, securityHeaders, normalizeUploadedImage} from './server/security.ts';
 import {adminOverview} from './server/adminOverview.ts';
 import {editAdminListing} from './server/adminListingEditor.ts';
 import { asyncRoute } from './server/routes.ts';
-import { uploadMedia, downloadMedia, uploadCallback } from './server/media.ts';
+import { uploadMedia, downloadMedia, uploadCallback, MediaStorageUnavailable } from './server/media.ts';
 import 'dotenv/config';
 import { storage } from './server/storage.ts';
 import crypto from 'crypto';
@@ -98,6 +98,7 @@ app.post('/api/listings', createRateLimit(12, 60 * 60 * 1000));
 app.post('/api/reports', createRateLimit(12, 60 * 60 * 1000));
 app.post('/api/analytics/visit', createRateLimit(30, 60000));
 app.post('/api/admin/verify-pin', createRateLimit(10, 15 * 60 * 1000));
+app.post('/api/admin/search-entry', createRateLimit(20, 60000));
 app.post('/api/admin/settings/pin', createRateLimit(5, 15 * 60 * 1000));
 app.use('/uploads', createRateLimit(600,60000));
 app.use('/src/assets/images', createRateLimit(600,60000));
@@ -1284,6 +1285,22 @@ const PIN_WINDOW_MS = 15 * 60 * 1000;
 function sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
+async function createAdminSession(req:Request,res:Response,pinHash:string):Promise<void>{
+    const clientKey=getClientIp(req),now=Date.now(),sessionToken=generateToken(32),csrfToken=generateToken(32),expiresAt=now+MAX_SESSION_MS;
+    const remembered=await db.transaction(async tx=>{
+      const current=await tx.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash' FOR UPDATE").get();
+      if(current?.value!==pinHash)return null;
+      await tx.prepare(`WITH cleared AS (DELETE FROM admin_auth_rate_limits WHERE client_key=?),
+        pruned AS (DELETE FROM admin_sessions WHERE expires_at<? OR last_activity_at<?),
+        created AS (INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES (?,'admin','admin',?,?,?,?,?) RETURNING token_hash)
+        INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) SELECT 'login_success','admin',?,'session','','' FROM created`).run(clientKey,now,now-IDLE_TIMEOUT_MS,sha256(sessionToken),csrfToken,now,expiresAt,clientKey,String(req.headers['user-agent']||'').slice(0,200),clientKey);
+      return rememberAdminDevice(tx,pinHash,String(req.headers['user-agent']||''),parseCookies(req)[ADMIN_DEVICE_COOKIE_NAME]||'',sha256(sessionToken));
+    });
+    if(!remembered){res.status(401).json({error:'Authentication state changed; retry sign-in.'});return;}
+    setCookie(req,res,ADMIN_COOKIE_NAME,sessionToken,Math.floor(MAX_SESSION_MS/1000));
+    setCookie(req,res,ADMIN_DEVICE_COOKIE_NAME,remembered,rememberedDeviceLifetime/1000);
+    res.json({authenticated:true,username:'admin',role:'admin',csrfToken});
+}
 app.get('/api/admin/auth-status',createRateLimit(60,60000), asyncRoute(async (req, res) => {
     let session = await getAdminSession(req, res, { touchActivity: false });
     if ((!session||session.role!=='admin')&&verifySameOrigin(req)&&req.get('X-Requested-With')==='Darajati-Client') {
@@ -1363,26 +1380,18 @@ app.post('/api/admin/verify-pin', asyncRoute(async (req, res) => {
         res.status(401).json({ error: 'تعذّر المتابعة' });
         return;
     }
-    const sessionToken=generateToken(32),csrfToken=generateToken(32),expiresAt=now+MAX_SESSION_MS;
-    const remembered=await db.transaction(async tx=>{
-      const current=await tx.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash' FOR UPDATE").get();
-      if(current?.value!==customPinRow.value)return null;
-      await tx.prepare(`WITH cleared AS (DELETE FROM admin_auth_rate_limits WHERE client_key=?),
-        pruned AS (DELETE FROM admin_sessions WHERE expires_at<? OR last_activity_at<?),
-        created AS (INSERT INTO admin_sessions(token_hash,username,role,csrf_token,last_activity_at,expires_at,ip_address,user_agent) VALUES (?,'admin','admin',?,?,?,?,?) RETURNING token_hash)
-        INSERT INTO admin_audit_logs(event_type,actor,ip_address,target_type,target_id,details) SELECT 'login_success','admin',?,'session','','' FROM created`).run(clientKey,now,now-IDLE_TIMEOUT_MS,sha256(sessionToken),csrfToken,now,expiresAt,clientKey,String(req.headers['user-agent']||'').slice(0,200),clientKey);
-      return rememberAdminDevice(tx,customPinRow.value,String(req.headers['user-agent']||''),parseCookies(req)[ADMIN_DEVICE_COOKIE_NAME]||'',sha256(sessionToken));
-    });
-    if(!remembered){res.status(401).json({error:'Authentication state changed; retry sign-in.'});return;}
-    setCookie(req,res,ADMIN_COOKIE_NAME,sessionToken,Math.floor(MAX_SESSION_MS/1000));
-    setCookie(req,res,ADMIN_DEVICE_COOKIE_NAME,remembered,rememberedDeviceLifetime/1000);
-    // Never expose sessionToken in response body; it resides strictly in HttpOnly cookie!
-    res.json({
-        authenticated: true,
-        username: 'admin',
-        role: 'admin',
-        csrfToken,
-    });
+    await createAdminSession(req,res,customPinRow.value);
+}));
+app.post('/api/admin/search-entry', asyncRoute(async (req,res)=>{
+    if(!verifySameOrigin(req)||req.get('X-Requested-With')!=='Darajati-Client'){
+      res.status(403).json({error:'تعذّر التحقق من مصدر الطلب.'});return;
+    }
+    const candidate=normalizeDigitsServer(String(req.body?.pin||'')).trim();
+    if(!isBareAdminSearchPin(candidate)){res.status(400).json({error:'صيغة إدخال الإدارة غير صالحة.'});return;}
+    const pinHash=await db.prepare("SELECT value FROM admin_settings WHERE key='admin_pin_hash'").get();
+    if(!pinHash?.value||!pinHash.value.includes(':')){res.status(503).json({error:'تعذر التحقق من إعداد الإدارة.'});return;}
+    if(!await verifyPasswordAsync(candidate,pinHash.value)){res.status(401).json({error:'تعذر التحقق من رمز الإدارة.'});return;}
+    await createAdminSession(req,res,pinHash.value);
 }));
 app.post('/api/admin/logout', asyncRoute(async (req, res) => {
     if (!verifySameOrigin(req)) {
@@ -1727,8 +1736,8 @@ app.post('/api/admin/settings/pin', asyncRoute(requireAdmin), asyncRoute(async (
         res.status(403).json({ error: 'الرمز الحالي غير صحيح.' });
         return;
     }
-    if (!isReservedSearchText(newPin) || newPin.length < 12 || newPin.length > 128) {
-        res.status(400).json({ error: 'ابدأ الرمز بحروف إنجليزية أو أرقام ثم علامة الدولار. الطول من 12 إلى 128 خانة.' });
+    if ((!isBareAdminSearchPin(newPin)&&!isReservedSearchText(newPin)) || newPin.length < 7 || newPin.length > 128) {
+        res.status(400).json({ error: 'استخدم رمزاً من 7 إلى 128 خانة بصيغة مقبولة.' });
         return;
     }
     const newHash=hashPassword(newPin),now=Date.now(),nextSessionToken=generateToken(32),nextCsrfToken=generateToken(32);
@@ -1928,6 +1937,12 @@ app.use('/admin', asyncRoute(async (req, res, next) => {
 app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     console.error('[Server Error] Request failed; sensitive details suppressed');
     if (res.headersSent) return;
+    if (err instanceof MediaStorageUnavailable) {
+        res.setHeader('Cache-Control','no-store');
+        res.setHeader('Retry-After','2');
+        res.status(503).type('application/json').json({error:'تعذر تحميل الصورة مؤقتاً. أعد المحاولة.'});
+        return;
+    }
     if (err?.type === 'entity.parse.failed') {res.status(400).json({error:'JSON غير صالح.'});return;}
     if (err?.type === 'entity.too.large') {res.status(413).json({error:'حجم الطلب يتجاوز الحد المسموح.'});return;}
     if (res.headersSent)

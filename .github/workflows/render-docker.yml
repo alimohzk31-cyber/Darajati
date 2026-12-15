@@ -2,7 +2,7 @@ name: Verify production Docker image
 
 on:
   push:
-    branches: [supabase-offline]
+    branches: [main, supabase-offline]
   workflow_dispatch:
 
 permissions:

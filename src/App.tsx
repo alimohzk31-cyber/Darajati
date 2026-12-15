@@ -1,7 +1,7 @@
 import {authPromptText,authCheckingText,authHelpText,authSubmitText,searchSubmitText,searchPlaceholder} from './utils/adminEntryLabels';
 import {HomeExperience,ExperiencePanels} from './components/HomeExperience';
 import {SearchResults} from './components/SearchResults';
-import {isReservedSearchText} from '../shared/privateSearchEntry';
+import {isBareAdminSearchPin,isReservedSearchText} from '../shared/privateSearchEntry';
 import {MAINTENANCE_SERVICES} from '../shared/maintenance';
 import {AppSettings} from './components/AppSettings';
 import {VoiceSearchButton} from './components/VoiceSearchButton';
@@ -52,6 +52,7 @@ import {
   subscribeServerConnectivity,
   toggleFavoriteLocal,
   verifyAdminPinApi,
+  verifyAdminSearchPinApi,
 } from './utils/api';
 import { purgeAdminAndSensitiveOfflineCaches } from './utils/offlineStore';
 import { BrandLogo, ProgressiveImage } from './components/BrandLogo';
@@ -299,7 +300,7 @@ export default function App() {
 
   // Inspect the original DOM value before debouncing, tokenization or synonyms.
   function handleSearchInput(raw:string):boolean {
-    if (isReservedSearchText(raw)) {
+    if (isReservedSearchText(raw)||isBareAdminSearchPin(raw)) {
       setAdminPinValue(raw);
       setAdminPinOpen(true);
       setSearchInput('');
@@ -317,7 +318,7 @@ export default function App() {
 
   // Debounce search query & reset ignored chips when user modifies query text.
   useEffect(() => {
-    if(adminPinOpen||/^[A-Za-z0-9_]+$/.test(searchInput.trim())||isReservedSearchText(searchInput))return;
+    if(adminPinOpen||/^[A-Za-z0-9_-]+$/.test(searchInput.trim())||isReservedSearchText(searchInput))return;
     if(voiceListening)return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(searchInput.trim());
@@ -625,7 +626,9 @@ export default function App() {
     entryBusy.current=true;
     const attempt=++entryAttempt.current;
     try {
-      const res = await verifyAdminPinApi(trimmed);
+      const res = isBareAdminSearchPin(trimmed)
+        ? await verifyAdminSearchPinApi(trimmed)
+        : await verifyAdminPinApi(trimmed);
       if(attempt!==entryAttempt.current)return;
       if (res.authenticated && res.role==='admin') {
         setAdminPinOpen(false);
@@ -635,14 +638,24 @@ export default function App() {
       }
     } catch (err: any) {
       if(attempt!==entryAttempt.current)return;
-      if (err?.isOffline || !(await checkServerReachable())) {
+      if(isBareAdminSearchPin(trimmed)&&err?.status===401){
         setAdminPinOpen(false);
         setAdminPinValue('');
         setAdminPinError(null);
+        setSearchInput(trimmed);
+        setDebouncedSearch(trimmed);
         return;
       }
       setAdminPinValue('');
-      setAdminPinError('تعذّر المتابعة');
+      setAdminPinError(err?.isOffline
+        ? 'تعذر الاتصال بخادم الإدارة للتحقق من الرمز.'
+        : err?.status === 401
+          ? 'الرمز غير مطابق.'
+          : err?.status === 429
+            ? err?.message || 'محاولات كثيرة. حاول لاحقاً.'
+            : err?.status === 403
+              ? 'تعذر التحقق من مصدر الطلب. حدّث الصفحة وحاول مجدداً.'
+          : 'تعذّر المتابعة');
       window.setTimeout(() => {
         pinInputRef.current?.focus();
       }, 10);
