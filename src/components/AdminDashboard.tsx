@@ -1,4 +1,4 @@
-import {openExperiencePanel} from '../utils/experienceEvents';
+import {AdminSocialFlyout} from './AdminSocialFlyout';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -2657,14 +2657,12 @@ export function AdminDashboard({
 
         {/* Scrollable Navigation Links */}
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1.5">
-          <button type="button" onClick={()=>{setSidebarOpen(false);openExperiencePanel('moderation');}} className="w-full px-3.5 h-12 rounded-xl text-sm font-bold text-amber-300 border border-amber-400/30">الأخبار والمجتمع والرحلات</button>
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeSection === item.id;
             const hasBadge = typeof item.badge === 'number' && item.badge > 0;
             return (
-              <button
-                key={item.id}
+              <React.Fragment key={item.id}><button
                 type="button"
                 onClick={() => selectSection(item.id)}
                 className={`relative w-full px-3.5 rounded-xl flex items-center justify-between gap-2 text-sm font-bold transition-all cursor-pointer ${
@@ -2693,7 +2691,7 @@ export function AdminDashboard({
                   />
                   <span className="truncate">{item.label}</span>
                 </span>
-              </button>
+              </button>{item.id==='overview'&&<AdminSocialFlyout onNavigate={()=>{if(editorSaving)return false;if(editorDirty&&!window.confirm('تجاهل التعديلات غير المحفوظة؟'))return false;setEditingListing(null);setEditorDirty(false);setSidebarOpen(false);return true;}}/>}</React.Fragment>
             );
           })}
         </nav>

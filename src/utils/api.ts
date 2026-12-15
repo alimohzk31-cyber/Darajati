@@ -1099,6 +1099,10 @@ export function toggleTripParticipation(id:string) {
 export function fetchAdminExperience(){return requestJson<any[]>('/api/admin/experience');}
 export function publishAdminExperience(section:'news'|'trips'|'community',payload:Record<string,FormDataEntryValue>){return requestJson<any>('/api/admin/experience',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,section})});}
 export function moderateExperience(id:string,status:'approved'|'rejected'){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});}
+export function archiveExperience(id:string,archived:boolean){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}/archive`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({archived})});}
+export function createExperienceComment(id:string,body:string){return requestJson<any>(`/api/experience/community/${encodeURIComponent(id)}/comments`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({body})});}
+export function moderateExperienceComment(id:string,commentId:string,status:'approved'|'rejected'){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({status})});}
+export function deleteExperienceComment(id:string,commentId:string){return requestJson<void>(`/api/admin/experience/${encodeURIComponent(id)}/comments/${encodeURIComponent(commentId)}`,{method:'DELETE'});}
 export function saveAdminExperience(id:string,payload:Record<string,unknown>){return requestJson<any>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});}
 export function deleteAdminExperience(id:string){return requestJson<void>(`/api/admin/experience/${encodeURIComponent(id)}`,{method:'DELETE'});}
 
