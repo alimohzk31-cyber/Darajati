@@ -35,3 +35,4 @@ android/local.properties
 *.p12
 *.aab
 *.apk
+.codex-attachments/

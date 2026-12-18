@@ -1,3 +1,5 @@
+import {startDeviceEnrollment,finishDeviceEnrollment,startDeviceLogin,finishDeviceLogin} from './server/deviceAuth.ts';
+import {authorizeSearchProof} from './server/searchDeviceProof.ts';
 ﻿import {createExperienceRouter} from './server/experience.ts';
 import {cleanServiceDetails,isMaintenance,serviceSearchText} from './shared/maintenance.ts';
 import {createNotificationService} from './server/notifications.ts';
@@ -1914,6 +1916,37 @@ app.get(['/privacy','/privacy-policy','/privacy.html','/privacy-policy.html'], (
     res.sendFile(path.resolve(IS_PRODUCTION?'dist':'public','privacy.html'));
 });
 // Reject unknown /api/* calls cleanly instead of falling through to SPA HTML
+
+const enrollmentOriginAllowed=(req:Request)=>verifySameOrigin(req)&&req.get('X-Requested-With')==='Darajati-Client';
+app.post('/api/device-enrollment/start',createRateLimit(5,15*60*1000),asyncRoute(async(req,res)=>{
+ if(!enrollmentOriginAllowed(req)){res.status(403).json({error:'تعذّر المتابعة'});return;}
+ const result=await startDeviceEnrollment(db,normalizeDigitsServer(String(req.body?.pin||'')),String(req.body?.token||''));
+ if(!result){res.status(401).json({error:'تعذّر المتابعة'});return;}
+ res.json(result);
+}));
+app.post('/api/device-enrollment/finish',createRateLimit(5,15*60*1000),asyncRoute(async(req,res)=>{
+ if(!enrollmentOriginAllowed(req)){res.status(403).json({error:'تعذّر المتابعة'});return;}
+ const ok=await finishDeviceEnrollment(db,String(req.body?.id||''),req.body?.response,String(req.body?.searchKey||''),String(req.body?.searchSignature||''));
+ if(!ok){res.status(401).json({error:'تعذّر المتابعة'});return;}res.json({ok:true});
+}));
+app.post('/api/device-enrollment/test-start',createRateLimit(10,15*60*1000),asyncRoute(async(req,res)=>{
+ if(!enrollmentOriginAllowed(req)){res.status(403).json({error:'تعذّر المتابعة'});return;}
+ const candidate=String(req.body?.pin||'');if(!candidate||candidate.length>128){res.status(401).end();return;}
+ const device=await authorizeSearchProof(db,candidate,req.body?.proof);
+ const result=device&&await startDeviceLogin(db,normalizeDigitsServer(candidate),device);
+ if(!result){res.status(401).json({error:'تعذّر المتابعة'});return;}res.json(result);
+}));
+app.post('/api/device-enrollment/test-finish',createRateLimit(10,15*60*1000),asyncRoute(async(req,res)=>{
+ if(!enrollmentOriginAllowed(req)){res.status(403).json({error:'تعذّر المتابعة'});return;}
+ const b=req.body;
+ const result=await finishDeviceLogin(db,String(b?.id||''),b?.response,String(b?.proofKey||''),String(b?.proofSignature||''),getClientIp(req),String(req.headers['user-agent']||''),60_000,String(b?.deviceSignature||''));
+ if(!result){res.status(401).json({error:'تعذّر المتابعة'});return;}
+ // The bridge verifies WebAuthn but deliberately never issues an administrative cookie.
+ await db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').run(sha256(result.sid));
+ console.info('Owner enrollment test: PIN, WebAuthn and approved browser proof verified');
+ res.json({ok:true});
+}));
+
 app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'المسار غير موجود.' });
 });

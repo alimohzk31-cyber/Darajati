@@ -35,3 +35,4 @@ android
 *.p12
 *.apk
 *.aab
+.codex-attachments/

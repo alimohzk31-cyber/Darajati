@@ -1,4 +1,4 @@
-import {authPromptText,authCheckingText,authHelpText,authSubmitText,searchSubmitText,searchPlaceholder} from './utils/adminEntryLabels';
+import {searchSubmitText,searchPlaceholder} from './utils/adminEntryLabels';
 import {HomeExperience,ExperiencePanels} from './components/HomeExperience';
 import {SearchResults} from './components/SearchResults';
 import {isBareAdminSearchPin,isReservedSearchText} from '../shared/privateSearchEntry';
@@ -127,8 +127,8 @@ export default function App() {
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const searchActive=Boolean(debouncedSearch.trim());
-  const [voiceListening,setVoiceListening] = useState(false);
-  const commitVoiceSearch=(text:string)=>{if(handleSearchInput(text))return;setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);};
+  const [localSearchOnly,setLocalSearchOnly] = useState(false);
+  const commitVoiceSearch=(text:string)=>{handleSearchInput(text);setLocalSearchOnly(false);setDebouncedSearch(text.trim());setIgnoredChips(current=>current.length?[]:current);};
   const [filterCategoryId, setFilterCategoryId] = useState<number | null>(null);
   const [minPrice, setMinPrice] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -149,21 +149,9 @@ export default function App() {
   const [favorites, setFavorites] = useState<number[]>(() => getFavorites());
   const [addModalOpen, setAddModalOpen] = useState(false);
 
-  // A navigation cue never substitutes for server-side authentication.
-  const [adminPinOpen, setAdminPinOpen] = useState(false);
-  const [adminPinValue, setAdminPinValue] = useState('');
-  const [adminPinError, setAdminPinError] = useState<string | null>(null);
-  const [verifyingPin, setVerifyingPin] = useState(false);
   const entryAttempt=useRef(0);
   const entryBusy=useRef(false);
-  const pinVerifyTimerRef = useRef<number | null>(null);
-  const adminGateRef = useRef<HTMLDivElement>(null);
-  const pinInputRef = useRef<HTMLInputElement>(null);
-  useEffect(()=>{
-    if(adminPinOpen&&!(route.type==='tab'&&route.tab==='home')){
-      entryAttempt.current++;entryBusy.current=false;setAdminPinOpen(false);setAdminPinValue('');setAdminPinError(null);setVerifyingPin(false);
-    }
-  },[route,adminPinOpen]);
+  useEffect(()=>{entryAttempt.current++;entryBusy.current=false;},[route]);
 
   // Record public storefront visit once per session (exclude admin)
   useEffect(() => {
@@ -279,14 +267,7 @@ export default function App() {
       purgeAdminAndSensitiveOfflineCaches();
       if(internetOffline){
         entryAttempt.current++;
-        entryBusy.current=false;setVerifyingPin(false);
-        if (pinVerifyTimerRef.current) {
-          window.clearTimeout(pinVerifyTimerRef.current);
-          pinVerifyTimerRef.current = null;
-        }
-        setAdminPinOpen(false);
-        setAdminPinValue('');
-        setAdminPinError(null);
+        entryBusy.current=false;
       }
       if (route.type === 'admin') {
         clearAdminCsrfToken();
@@ -298,34 +279,21 @@ export default function App() {
     }
   }, [isOnline, internetOffline, route.type]);
 
-  // Inspect the original DOM value before debouncing, tokenization or synonyms.
-  function handleSearchInput(raw:string):boolean {
-    if (isReservedSearchText(raw)||isBareAdminSearchPin(raw)) {
-      setAdminPinValue(raw);
-      setAdminPinOpen(true);
-      setSearchInput('');
-      return true;
-    }
+  function handleSearchInput(raw:string){
+    entryAttempt.current++;
+    entryBusy.current=false;
     setSearchInput(raw);
-    return false;
+    if(!raw.trim()){
+      setLocalSearchOnly(false);
+      setDebouncedSearch('');
+    }
   }
 
   function handleSearchKeyDown(event:React.KeyboardEvent<HTMLInputElement>){
-    if(event.key!=='Enter')return;
-    if(adminPinOpen){event.preventDefault();void submitPinForVerification(event.currentTarget.value);return;}
-    setDebouncedSearch(event.currentTarget.value.trim());
+    if(event.key!=='Enter'||event.nativeEvent.isComposing||event.repeat)return;
+    event.preventDefault();
+    void submitSearch(event.currentTarget.value);
   }
-
-  // Debounce search query & reset ignored chips when user modifies query text.
-  useEffect(() => {
-    if(adminPinOpen||/^[A-Za-z0-9_-]+$/.test(searchInput.trim())||isReservedSearchText(searchInput))return;
-    if(voiceListening)return;
-    const timer = window.setTimeout(() => {
-      setDebouncedSearch(searchInput.trim());
-      setIgnoredChips(current=>current.length?[]:current);
-    }, 240);
-    return () => window.clearTimeout(timer);
-  }, [searchInput,voiceListening,adminPinOpen]);
 
   // Persist user preferences
   const handleGovernorateChange = (gov: string) => {
@@ -385,7 +353,7 @@ export default function App() {
       if(hasSavedOfflineBrowseData()){
         const saved=runOfflineSmartSearch(query);setListings(saved.items);setNearResults(saved.nearResults||[]);
       }
-      const res = await fetchSmartSearch(query,controller.signal);
+      const res = localSearchOnly ? runOfflineSmartSearch(query) : await fetchSmartSearch(query,controller.signal);
       if(version!==listingsRequestVersion.current)return;
       setListings(res.items);
       setNearResults(res.nearResults || []);
@@ -399,6 +367,7 @@ export default function App() {
   }, [
     route.type,
     debouncedSearch,
+    localSearchOnly,
     browseGovernorate,
     effectiveCategoryId,
     minPrice,
@@ -418,14 +387,14 @@ export default function App() {
 
   // Load detail listing when entering listing_detail route
   useEffect(() => {
-    if(!listings.length || !navigator.onLine || addModalOpen || adminPinOpen || route.type==='admin') return;
+    if(!listings.length || !navigator.onLine || addModalOpen || route.type==='admin') return;
     const image=document.querySelector<HTMLImageElement>('article img');
     const preload=()=>{void loadListingDetails().catch(()=>{});};
     // Prepare the next screen after the first card image, without delaying first paint.
     if(image?.complete&&image.naturalWidth>0)preload();
     else image?.addEventListener('load',preload,{once:true});
     return()=>image?.removeEventListener('load',preload);
-  }, [listings.length,addModalOpen,adminPinOpen,route.type]);
+  }, [listings.length,addModalOpen,route.type]);
   const detailRequestRef = useRef<{id:number;admin:boolean;task:Promise<void>} | null>(null);
   const detailVersionRef = useRef(0);
   const openListingDetail = useCallback(async (listingId: number, pushUrl = true, adminPreview = false) => {
@@ -531,6 +500,7 @@ export default function App() {
 
   const openCategoryDetail = (cat: Category) => {
     setSearchInput('');
+    setLocalSearchOnly(false);
     setDebouncedSearch('');
     setMinPrice('');
     setMaxPrice('');
@@ -545,6 +515,7 @@ export default function App() {
 
   const resetAllFilters = () => {
     setSearchInput('');
+    setLocalSearchOnly(false);
     setDebouncedSearch('');
     handleGovernorateChange('جميع المحافظات');
     setFilterCategoryId(null);
@@ -567,128 +538,45 @@ export default function App() {
     Boolean(filterBrand) ||
     sortBy !== 'newest';
 
-  // Auto-focus PIN input when opened & dismiss on outside click
-  useEffect(() => {
-    if (!adminPinOpen) return;
-    const focusTimer = window.setTimeout(() => {
-      pinInputRef.current?.focus();
-    }, 10);
-
-    const dismiss=()=>{setAdminPinOpen(false);entryAttempt.current++;entryBusy.current=false;setVerifyingPin(false);if(pinVerifyTimerRef.current){clearTimeout(pinVerifyTimerRef.current);pinVerifyTimerRef.current=null;}setAdminPinValue('');setAdminPinError(null);};
-    const handleKey=(e:KeyboardEvent)=>{if(e.key==='Escape')dismiss();};
-    const handleOutside = (e: MouseEvent | TouchEvent) => {
-      if (
-        adminGateRef.current &&
-        !adminGateRef.current.contains(e.target as Node)
-      ) {
-        dismiss();
-      }
-    };
-
-    document.addEventListener('mousedown', handleOutside);
-    document.addEventListener('touchstart', handleOutside);
-    document.addEventListener('keydown',handleKey);
-    return () => {
-      window.clearTimeout(focusTimer);
-      document.removeEventListener('mousedown', handleOutside);
-      document.removeEventListener('touchstart', handleOutside);
-      document.removeEventListener('keydown',handleKey);
-    };
-  }, [adminPinOpen]);
-
-  async function checkEntrySession() {
-    if(entryBusy.current||!navigator.onLine)return;
-    entryBusy.current=true;const attempt=++entryAttempt.current;setVerifyingPin(true);
-    try{
-      const status=await fetchAdminAuthStatus();
-      if(attempt!==entryAttempt.current)return;
-      setAdminPinValue('');
-      if(status.authenticated&&status.role==='admin'&&status.username){setAdminPinOpen(false);navigateAdmin();}
-      else{window.setTimeout(()=>pinInputRef.current?.focus(),0);}
-    }finally{if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}}
-  };
-
-
-  const submitPinForVerification = async (rawCandidate: string) => {
-    const trimmed = rawCandidate.trim();
-    if (entryBusy.current||verifyingPin || trimmed.length < 4) return;
-    if (pinVerifyTimerRef.current) {
-      window.clearTimeout(pinVerifyTimerRef.current);
-      pinVerifyTimerRef.current = null;
-    }
-    if (!navigator.onLine) {
-      setAdminPinOpen(false);
-      setAdminPinValue('');
-      setAdminPinError(null);
-      return;
-    }
-    setVerifyingPin(true);
-    entryBusy.current=true;
+  async function submitSearch(raw:string){
+    const candidate=raw.trim();
+    if(entryBusy.current)return;
     const attempt=++entryAttempt.current;
-    setSearchInput('');
-    setDebouncedSearch('');
-    setAdminPinValue('');
-    try {
-      const res = isBareAdminSearchPin(trimmed)
-        ? await verifyAdminSearchPinApi(trimmed)
-        : await verifyAdminPinApi(trimmed);
-      if(attempt!==entryAttempt.current)return;
-      if (res.authenticated && res.role==='admin') {
-        setAdminPinOpen(false);
-        setAdminPinValue('');
-        setAdminPinError(null);
-        navigateAdmin();
+    entryBusy.current=true;
+    let localOnly=false;
+    try{
+      // Keep the existing server authentication routes. Classify only a submitted
+      // value, never the contents of the field while it is being edited.
+      if(candidate&&(isBareAdminSearchPin(candidate)||isReservedSearchText(candidate))){
+        if(navigator.onLine){
+          try{
+            const result=isBareAdminSearchPin(candidate)
+              ?await verifyAdminSearchPinApi(candidate)
+              :await verifyAdminPinApi(candidate);
+            if(attempt!==entryAttempt.current)return;
+            if(result.authenticated&&result.role==='admin'){
+              setSearchInput('');
+              setDebouncedSearch('');
+              setLocalSearchOnly(false);
+              navigateAdmin();
+              return;
+            }
+            localOnly=true;
+          }catch(error:any){
+            // An unavailable or rate-limited verifier cannot establish that
+            // the submitted value is safe to send to public search logs.
+            localOnly=error?.status!==401;
+          }
+        }else localOnly=true;
       }
-    } catch (err: any) {
-      if(attempt!==entryAttempt.current)return;
-      if(isBareAdminSearchPin(trimmed)&&err?.status===401){
-        setAdminPinOpen(false);
-        setAdminPinValue('');
-        setAdminPinError(null);
-        setSearchInput(trimmed);
-        setDebouncedSearch(trimmed);
-        return;
-      }
-      setAdminPinValue('');
-      setAdminPinError(err?.isOffline
-        ? 'تعذر الاتصال بخادم الإدارة للتحقق من الرمز.'
-        : err?.status === 401
-          ? 'الرمز غير مطابق.'
-          : err?.status === 429
-            ? err?.message || 'محاولات كثيرة. حاول لاحقاً.'
-            : err?.status === 403
-              ? 'تعذر التحقق من مصدر الطلب. حدّث الصفحة وحاول مجدداً.'
-          : 'تعذّر المتابعة');
-      window.setTimeout(() => {
-        pinInputRef.current?.focus();
-      }, 10);
-    } finally {
-      if(attempt===entryAttempt.current){entryBusy.current=false;setVerifyingPin(false);}
+    }finally{
+      if(attempt===entryAttempt.current)entryBusy.current=false;
     }
-  };
-
-  const handlePinInputChange = (rawValue: string) => {
-    if (verifyingPin) return;
-    if (pinVerifyTimerRef.current) {
-      window.clearTimeout(pinVerifyTimerRef.current);
-      pinVerifyTimerRef.current = null;
-    }
-
-    const arabicDigits = '٠١٢٣٤٥٦٧٨٩';
-    const persianDigits = '۰۱۲۳۴۵۶۷۸۹';
-    let normalized = rawValue;
-    for (let i = 0; i < 10; i++) {
-      normalized = normalized
-        .replaceAll(arabicDigits[i], String(i))
-        .replaceAll(persianDigits[i], String(i));
-    }
-    normalized = normalized.slice(0, 128);
-    setAdminPinValue(normalized);
-    if (adminPinError) setAdminPinError(null);
-
-  };
-
-  const secureEntryStatus = adminPinOpen&&!internetOffline&&<p role={adminPinError?'alert':'status'} className="admin-entry-status">{adminPinError || (verifyingPin ? authCheckingText : authHelpText)}</p>;
+    if(attempt!==entryAttempt.current)return;
+    setLocalSearchOnly(localOnly);
+    setDebouncedSearch(candidate);
+    setIgnoredChips([]);
+  }
 
   // Render Protected Workspace ONLY when verified online
   if (route.type === 'admin' && isOnline) {
@@ -833,34 +721,31 @@ export default function App() {
         </div>
       )}
 
-      {route.type==='tab'&&route.tab==='home'&&<HomeExperience onNotificationListing={id=>void openListingDetail(id)} searchActive={searchActive} suspendMedia={adminPinOpen} sliders={sliders} categories={categories} onCategory={openCategoryDetail} search={
-            <div ref={adminGateRef} className="relative z-30">
+      {route.type==='tab'&&route.tab==='home'&&<HomeExperience onNotificationListing={id=>void openListingDetail(id)} searchActive={searchActive} sliders={sliders} categories={categories} onCategory={openCategoryDetail} search={
+            <div className="relative z-30">
               <div className="relative">
-              <button type="button" className="lab-search-submit" data-admin-submit={adminPinOpen?'true':undefined} aria-label={adminPinOpen?authSubmitText:searchSubmitText} onClick={()=>{if(adminPinOpen){void submitPinForVerification(adminPinValue);return;}if(!handleSearchInput(searchInput)&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());}}><Search/></button>
+              <button type="button" className="lab-search-submit" aria-label={searchSubmitText} onClick={()=>void submitSearch(searchInput)}><Search/></button>
               <input
-                type={adminPinOpen?'password':'search'}
-                ref={pinInputRef}
-                data-admin-auth={adminPinOpen?'true':undefined}
-                disabled={adminPinOpen&&verifyingPin}
-                enterKeyHint={adminPinOpen?'go':'search'}
+                type="search"
+                enterKeyHint="search"
                 autoCapitalize="none"
                 dir="auto"
                 autoCorrect="off"
                 spellCheck={false}
                 autoComplete="off"
-                value={adminPinOpen?adminPinValue:searchInput}
-                onChange={e=>adminPinOpen?handlePinInputChange(e.currentTarget.value):handleSearchInput(e.currentTarget.value)}
+                value={searchInput}
+                onChange={e=>handleSearchInput(e.currentTarget.value)}
                 onKeyDown={handleSearchKeyDown}
-                placeholder={adminPinOpen?authPromptText:searchPlaceholder}
-                aria-label={adminPinOpen?authPromptText:searchPlaceholder}
+                placeholder={searchPlaceholder}
+                aria-label={searchPlaceholder}
                 className="w-full h-11 sm:h-12 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium shadow-xs focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
-              {!adminPinOpen&&<VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>}
+              {<VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={()=>{}}/>}
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchInput('');
+                    handleSearchInput('');
 
 
                   }}
@@ -872,7 +757,6 @@ export default function App() {
               )}
 
               </div>
-              {secureEntryStatus}
 
             </div>
       }/>}
@@ -920,32 +804,29 @@ export default function App() {
               </div>
             </div>
 
-            <div ref={adminGateRef} className="relative z-30">
+            <div className="relative z-30">
               <div className="relative">
-              <button type="button" className="lab-search-submit" data-admin-submit={adminPinOpen?'true':undefined} aria-label={adminPinOpen?authSubmitText:searchSubmitText} onClick={()=>{if(adminPinOpen){void submitPinForVerification(adminPinValue);return;}if(!handleSearchInput(searchInput)&&!isReservedSearchText(searchInput))setDebouncedSearch(searchInput.trim());}}><Search/></button>
+              <button type="button" className="lab-search-submit" aria-label={searchSubmitText} onClick={()=>void submitSearch(searchInput)}><Search/></button>
               <input
-                type={adminPinOpen?'password':'search'}
-                ref={pinInputRef}
-                data-admin-auth={adminPinOpen?'true':undefined}
-                disabled={adminPinOpen&&verifyingPin}
-                enterKeyHint={adminPinOpen?'go':'search'}
+                type="search"
+                enterKeyHint="search"
                 autoCapitalize="none"
                 autoComplete="off"
                 dir="auto"
                 autoCorrect="off"
                 spellCheck={false}
-                value={adminPinOpen?adminPinValue:searchInput}
-                onChange={e=>adminPinOpen?handlePinInputChange(e.currentTarget.value):handleSearchInput(e.currentTarget.value)}
+                value={searchInput}
+                onChange={e=>handleSearchInput(e.currentTarget.value)}
                 onKeyDown={handleSearchKeyDown}
-                placeholder={adminPinOpen?authPromptText:searchPlaceholder}
+                placeholder={searchPlaceholder}
                 className="w-full h-11 pr-11 pl-20 rounded-xl bg-white text-[#0D2545] placeholder:text-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#F96B11]"
               />
-              {!adminPinOpen&&<VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={setVoiceListening}/>}
+              {<VoiceSearchButton value={searchInput} onTranscript={handleSearchInput} onFinal={commitVoiceSearch} onListeningChange={()=>{}}/>}
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => {
-                    setSearchInput('');
+                    handleSearchInput('');
 
 
                   }}
@@ -956,7 +837,6 @@ export default function App() {
                 </button>
               )}
               </div>
-              {secureEntryStatus}
 
             </div>
           </div>
@@ -1018,7 +898,7 @@ export default function App() {
         {((route.type === 'tab' && route.tab === 'home') ||
           route.type === 'category_detail') && (
           <>
-            {route.type==='category_detail'&&route.category.slug==='maintenance'&&<label className="block text-sm font-bold text-[#0D2545]">نوع خدمة الصيانة<select aria-label="تصفية نوع خدمة الصيانة" className="mt-2 w-full h-11 px-3 rounded-xl bg-white border border-slate-200" value={MAINTENANCE_SERVICES.includes(searchInput as typeof MAINTENANCE_SERVICES[number])?searchInput:''} onChange={e=>setSearchInput(e.target.value)}><option value="">جميع خدمات الصيانة</option>{MAINTENANCE_SERVICES.map(type=><option key={type}>{type}</option>)}</select></label>}
+            {route.type==='category_detail'&&route.category.slug==='maintenance'&&<label className="block text-sm font-bold text-[#0D2545]">نوع خدمة الصيانة<select aria-label="تصفية نوع خدمة الصيانة" className="mt-2 w-full h-11 px-3 rounded-xl bg-white border border-slate-200" value={MAINTENANCE_SERVICES.includes(searchInput as typeof MAINTENANCE_SERVICES[number])?searchInput:''} onChange={e=>commitVoiceSearch(e.target.value)}><option value="">جميع خدمات الصيانة</option>{MAINTENANCE_SERVICES.map(type=><option key={type}>{type}</option>)}</select></label>}
             {/* Section Title + Filter/Sort Toolbar */}
             <section className="space-y-3">
               {!searchActive && <div className="flex items-center justify-between gap-3">
@@ -1347,7 +1227,7 @@ export default function App() {
         onSelectCategories={navigateCategories}
         onOpenAdd={handleRequestOpenAdd}
         favoritesActive={favoritesOnly}
-        onSelectFavorites={()=>{navigateHome();setSearchInput('');setDebouncedSearch('');setFilterCategoryId(null);setMinPrice('');setMaxPrice('');setFilterBrand('');setFilterCondition('');setIgnoredChips([]);setFavoritesOnly(true);window.setTimeout(()=>document.querySelector('.home-main')?.scrollIntoView({behavior:'smooth'}),50);}}
+        onSelectFavorites={()=>{navigateHome();handleSearchInput('');setFilterCategoryId(null);setMinPrice('');setMaxPrice('');setFilterBrand('');setFilterCondition('');setIgnoredChips([]);setFavoritesOnly(true);window.setTimeout(()=>document.querySelector('.home-main')?.scrollIntoView({behavior:'smooth'}),50);}}
       />
       <ExperiencePanels/>
 

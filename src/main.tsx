@@ -42,6 +42,7 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   }
 }
 
-createRoot(document.getElementById('root')!).render(<App />);
+const DeviceEnrollmentBridge=window.location.pathname==='/device-enrollment'?(await import('./components/DeviceEnrollmentBridge')).default:null;
+createRoot(document.getElementById('root')!).render(DeviceEnrollmentBridge?<DeviceEnrollmentBridge/>:<App />);
 
 import './home-theme.css';

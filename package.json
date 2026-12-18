@@ -26,6 +26,8 @@
   },
   "dependencies": {
     "@google/genai": "^2.4.0",
+    "@simplewebauthn/browser": "^13.3.0",
+    "@simplewebauthn/server": "13.3.3",
     "@supabase/supabase-js": "^2.119.2",
     "@tailwindcss/vite": "^4.3.3",
     "@types/better-sqlite3": "^9.6.0",
