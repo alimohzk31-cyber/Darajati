@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import {clientsClaim,setCacheNameDetails} from 'workbox-core';
-import {createHandlerBoundToURL,precacheAndRoute} from 'workbox-precaching';
+import {addRoute,createHandlerBoundToURL,precache} from 'workbox-precaching';
 import {NavigationRoute,registerRoute} from 'workbox-routing';
 import {CacheFirst,NetworkOnly,StaleWhileRevalidate} from 'workbox-strategies';
 import {ExpirationPlugin} from 'workbox-expiration';
@@ -38,12 +38,26 @@ async function cleanShells(){
  }
 }
 self.addEventListener('activate',event=>{event.waitUntil(Promise.all(['darajati-public-images','darajati-static-images','darajati-dev-shell'].map(name=>caches.delete(name))));});
-precacheAndRoute(self.__WB_MANIFEST);
-// Lazy chunks requested by a still-open older document remain usable during update.
-registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&url.pathname.startsWith(`${base}assets/`)&&/\.(?:js|css)$/.test(url.pathname),async({request})=>(await caches.match(request))||fetch(request));
+precache(self.__WB_MANIFEST);
 // Policy URLs must render the public bilingual document, including in an installed PWA.
 registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}privacy.html`),{allowlist:[new RegExp(String.raw`^${base}(?:privacy|privacy-policy)(?:\.html)?/?(?:\?.*)?$`)]}));
-registerRoute(new NavigationRoute(createHandlerBoundToURL(`${base}index.html`),{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
+// Prefer the deployed shell on an online navigation; keep the installed shell offline.
+const cachedAppShell=createHandlerBoundToURL(base+'index.html');
+registerRoute(new NavigationRoute(async options=>{
+ const controller=new AbortController();
+ const timeout=setTimeout(()=>controller.abort(),5000);
+ try{
+  const response=await fetch(options.request,{cache:'no-store',signal:controller.signal});
+  if(response.ok)return response;
+ }catch{/* Offline or unavailable: use the installed shell. */}
+ finally{clearTimeout(timeout);}
+ return cachedAppShell(options);
+},{denylist:[/\/(admin|api|uploads)(\/|$)/i]}));
+// Register HTML navigation first; otherwise the precache directory-index
+// mapping would serve the cached index.html for / before the network check.
+addRoute();
+// Lazy chunks requested by a still-open older document remain usable during update.
+registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&url.pathname.startsWith(`${base}assets/`)&&/\.(?:js|css)$/.test(url.pathname),async({request})=>(await caches.match(request))||fetch(request));
 registerRoute(({url})=>url.pathname.includes('/api/'),new NetworkOnly());
 // Cache marketing artwork on demand; never download the entire campaign at install.
 registerRoute(({url,request})=>request.method==='GET'&&url.origin===self.location.origin&&url.pathname.startsWith(base)&&/^marketing\/slider-v1\/\d{2}\.webp$/.test(url.pathname.slice(base.length)),new CacheFirst({cacheName:'darajati-marketing-v1',plugins:[new ExpirationPlugin({maxEntries:20,maxAgeSeconds:365*86400,purgeOnQuotaError:true})]}));
